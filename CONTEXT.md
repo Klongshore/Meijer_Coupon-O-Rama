@@ -36,8 +36,12 @@ _Avoid_: Filters, preferences, settings
 A word or phrase in a Clip rule that marks a Coupon as wanted (allow) or unwanted (block) when it appears in the Coupon's wording.
 _Avoid_: Tag, term
 
+**Clip limit**:
+The most Coupons Meijer allows the mPerks account to have clipped at once. When more Coupons match than the limit allows, higher-value ones are clipped first.
+_Avoid_: Cap, quota
+
 **Sync**:
-Fetching the current Coupons from the mPerks account and clipping those that match the Clip rules.
+Fetching the current Coupons from the mPerks account and clipping those that match the Clip rules. A Sync only ever clips; it never unclips.
 _Avoid_: Refresh, update, run
 
 **Preview**:

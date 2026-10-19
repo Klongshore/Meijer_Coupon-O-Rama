@@ -1,0 +1,92 @@
+{
+  "couponCount": 407,
+  "availableCouponCount": 407,
+  "departmentCollection": [],
+  "listOfCoupons": [
+    {
+      "offer": {
+        "meijerOfferId": 1216906552,
+        "title": "$$3.00 off 1                                                 ",
+        "description": "Tide Liquid Laundry Detergent 117 - 132 oz., PODs 76 ct., Power PODs 45 ct., Ultra Oxi 57 ct., or Evo 42 ct.",
+        "departments": [
+          { "categoryID": "20261014inad", "categoryName": "In Ad", "subCategoryName": "In Ad", "isCustomCategory": true },
+          { "categoryID": "L5-000013", "categoryName": "Paper, Laundry, Cleaning", "subCategoryName": "Laundry", "isCustomCategory": false }
+        ],
+        "isMeijerBuck": false,
+        "manufacturerCoupon": true,
+        "redemptionStartDate": "2026-10-14T00:00:00",
+        "redemptionEndDate": "2026-10-27T23:59:59",
+        "conditionTypeId": 0,
+        "conditionValue": 1,
+        "redeemAmount": 3,
+        "discountTypeId": 1,
+        "imageURL": "https://www.meijer.com/content/dam/meijer/product/0030/77/2121/01/0030772121016_1_A1C1_0600.jpg"
+      },
+      "isClipped": false, "isClippable": true, "isHidden": false
+    },
+    {
+      "offer": {
+        "meijerOfferId": 1216899048,
+        "title": "30% off 1                                                   ",
+        "description": "Gillette or Venus Razor Refills",
+        "departments": [
+          { "categoryID": "L5-000002", "categoryName": "Health Care", "subCategoryName": "Personal Care", "isCustomCategory": false }
+        ],
+        "isMeijerBuck": false,
+        "manufacturerCoupon": true,
+        "redemptionStartDate": "2026-10-07T00:00:00",
+        "redemptionEndDate": "2026-10-20T23:59:59",
+        "conditionTypeId": 0, "conditionValue": 1,
+        "redeemAmount": 30,
+        "discountTypeId": 2,
+        "imageURL": "https://www.meijer.com/content/dam/meijer/product/0047/40/0156/87/0047400156876_1_A1C1_0600.jpg"
+      },
+      "isClipped": false, "isClippable": true, "isHidden": false
+    },
+    {
+      "offer": {
+        "meijerOfferId": 1216870884,
+        "title": "Buy 1 Get 1 Free                                            ",
+        "description": "\"I and love and you\" Feed Meow Pouches or Wet Cat Food Cans, 3 oz.",
+        "departments": [
+          { "categoryID": "L5-000024", "categoryName": "Pets", "subCategoryName": "CAT FOOD AND TREATS", "isCustomCategory": false }
+        ],
+        "isMeijerBuck": false,
+        "manufacturerCoupon": true,
+        "redemptionStartDate": "2026-10-14T00:00:00",
+        "redemptionEndDate": "2026-10-27T23:59:59",
+        "conditionTypeId": 1, "conditionValue": 1,
+        "redeemAmount": 1,
+        "discountTypeId": 3,
+        "imageURL": "https://www.meijer.com/content/dam/meijer/product/0818/33/6010/20/0818336010200_0_A1C1_0600.png"
+      },
+      "isClipped": false, "isClippable": true, "isHidden": false
+    },
+    {
+      "offer": {
+        "meijerOfferId": 1116797652,
+        "title": "$$2.50 off                                                   ",
+        "description": "Your Purchase of $13.00 or more in Fresh Fruit. Any brand.",
+        "departments": [
+          { "categoryID": "HPOCat", "categoryName": "Special Offers", "subCategoryName": "Special Offers", "isCustomCategory": true },
+          { "categoryID": "L5-000015", "categoryName": "Produce", "subCategoryName": "Apples", "isCustomCategory": false },
+          { "categoryID": "L5-000015", "categoryName": "Produce", "subCategoryName": "Citrus Fruit", "isCustomCategory": false },
+          { "categoryID": "L5-000015", "categoryName": "Produce", "subCategoryName": "BERRIES", "isCustomCategory": false }
+        ],
+        "isMeijerBuck": false,
+        "manufacturerCoupon": false,
+        "redemptionStartDate": "2026-10-05T00:00:00",
+        "redemptionEndDate": "2026-11-01T23:59:59",
+        "conditionTypeId": 2, "conditionValue": 13,
+        "redeemAmount": 2.5,
+        "discountTypeId": 1,
+        "imageURL": "https://static.meijer.com/DigitalCoupon/HPO_41000.jpg"
+      },
+      "isClipped": true, "isClippable": false, "isHidden": false
+    }
+  ],
+  "responseCode": 0,
+  "responseMessage": null,
+  "hasSpecialOffers": false,
+  "handpickedOffersCount": 10
+}

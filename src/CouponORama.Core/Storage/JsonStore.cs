@@ -4,7 +4,7 @@ using CouponORama.Core.Models;
 
 namespace CouponORama.Core.Storage;
 
-/// <summary>Reads and writes coupons and carts as JSON files.</summary>
+/// <summary>Reads and writes coupons as JSON files.</summary>
 public static class JsonStore
 {
     public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
@@ -17,9 +17,6 @@ public static class JsonStore
 
     public static void SaveCoupons(string path, IEnumerable<Coupon> coupons) =>
         Save(path, coupons.OrderBy(c => c.Id, StringComparer.OrdinalIgnoreCase).ToList());
-
-    public static List<CartItem> LoadCart(string path) =>
-        Load<List<CartItem>>(path) ?? throw new FileNotFoundException($"Cart file not found: {path}", path);
 
     private static T? Load<T>(string path) where T : class
     {

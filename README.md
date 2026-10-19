@@ -54,3 +54,12 @@ A Coupon is checked against its title and description, in this order:
 Keywords match whole words or phrases only, ignoring capitals (`tide` matches "Tide PODS" but
 not "Tidewater"). Anything else is not clipped. When more Coupons match than can be clipped,
 dollar-off Coupons go before percent-off, then higher value, then sooner expiry.
+
+## How it talks to Meijer
+
+Meijer has no public mPerks API, so `MeijerClient` (in `src/CouponORama.Core/Meijer/`) calls the
+same private endpoints the meijer.com website uses: it swaps the signed-in website session for an
+access token, then lists, clips and unclips Coupons on `api.meijer.com`. These endpoints are
+undocumented and can change without notice. See
+[ADR 0001](docs/adr/0001-use-meijer-website-api.md) for why, and for the limits the app keeps to.
+Set `MEIJER_APIM_KEY` to override the API subscription key stored with the session.

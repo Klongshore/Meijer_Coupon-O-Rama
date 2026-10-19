@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using CouponORama.Core.Models;
 
 namespace CouponORama.Core.Meijer;
@@ -31,9 +33,49 @@ public sealed record OfferDepartment
     public string CategoryName { get; init; } = "";
 }
 
-public static class OfferMapper
+public static partial class OfferMapper
 {
     /// <summary>Maps a Meijer offer to a Coupon, or null when it is not a Coupon (Meijer Bucks, BOGO, unknown type).</summary>
-    /// <remarks>Signature only: the mapping is still to be implemented for issue #6.</remarks>
-    public static Coupon? ToCoupon(OfferItem item) => throw new NotImplementedException();
+    public static Coupon? ToCoupon(OfferItem item)
+    {
+        var offer = item.Offer;
+        if (offer.IsMeijerBuck) return null;
+
+        DiscountType discountType;
+        switch (offer.DiscountTypeId)
+        {
+            case 1: discountType = DiscountType.AmountOff; break;
+            case 2: discountType = DiscountType.PercentOff; break;
+            default: return null;
+        }
+
+        return new Coupon
+        {
+            Id = offer.MeijerOfferId.ToString(CultureInfo.InvariantCulture),
+            Title = CleanTitle(offer.Title ?? ""),
+            Description = (offer.Description ?? "").Trim(),
+            Departments = (offer.Departments ?? [])
+                .Select(d => d.CategoryName)
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Distinct()
+                .ToList(),
+            DiscountType = discountType,
+            Value = offer.RedeemAmount,
+            Manufacturer = offer.ManufacturerCoupon,
+            StartsOn = ToDay(offer.RedemptionStartDate),
+            ExpiresOn = ToDay(offer.RedemptionEndDate),
+            Clipped = item.IsClipped,
+            Clippable = item.IsClippable,
+            Hidden = item.IsHidden,
+        };
+    }
+
+    private static string CleanTitle(string title) =>
+        Whitespace().Replace(title.Trim(), " ").Replace("$$", "$");
+
+    private static DateOnly ToDay(string value) =>
+        DateOnly.FromDateTime(DateTime.Parse(value, CultureInfo.InvariantCulture));
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Whitespace();
 }

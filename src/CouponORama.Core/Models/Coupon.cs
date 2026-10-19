@@ -9,24 +9,25 @@ public enum DiscountType
     PercentOff,
 }
 
-/// <summary>
-/// A digital coupon. When <see cref="Sku"/> is set the coupon applies to that item only;
-/// otherwise it is a basket-level coupon applied to the whole order.
-/// </summary>
+/// <summary>A Meijer digital Coupon available to the mPerks account (see CONTEXT.md).</summary>
 public sealed record Coupon
 {
+    /// <summary>Meijer's offer id (meijerOfferId), as a string.</summary>
     public required string Id { get; init; }
     public required string Title { get; init; }
-    public string Category { get; init; } = "General";
+    public string Description { get; init; } = "";
+    /// <summary>Meijer Department names, e.g. "Dairy", "In Ad". A Coupon can be in several.</summary>
+    public IReadOnlyList<string> Departments { get; init; } = [];
     public DiscountType DiscountType { get; init; }
     public decimal Value { get; init; }
-    public string? Sku { get; init; }
-    public int MinQuantity { get; init; } = 1;
-    public decimal MinPurchase { get; init; }
+    public bool Manufacturer { get; init; }
+    public DateOnly StartsOn { get; init; }
     public DateOnly ExpiresOn { get; init; }
     public bool Clipped { get; init; }
-
-    public bool IsBasketLevel => string.IsNullOrWhiteSpace(Sku);
+    /// <summary>False when Meijer says this Coupon cannot be clipped.</summary>
+    public bool Clippable { get; init; } = true;
+    /// <summary>True when the owner hid this Coupon in the Meijer website or app.</summary>
+    public bool Hidden { get; init; }
 
     public bool IsExpired(DateOnly today) => today > ExpiresOn;
 

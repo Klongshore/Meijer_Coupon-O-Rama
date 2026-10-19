@@ -31,18 +31,9 @@ public sealed class CouponWallet
 
     public Coupon? Find(string id) => _coupons.GetValueOrDefault(id);
 
-    public bool Remove(string id) => _coupons.Remove(id);
-
     public Coupon Clip(string id) => SetClipped(id, true);
 
     public Coupon Unclip(string id) => SetClipped(id, false);
-
-    public int RemoveExpired(DateOnly today)
-    {
-        var expired = _coupons.Values.Where(c => c.IsExpired(today)).Select(c => c.Id).ToList();
-        expired.ForEach(id => _coupons.Remove(id));
-        return expired.Count;
-    }
 
     public IEnumerable<Coupon> Available(DateOnly today) =>
         _coupons.Values.Where(c => !c.IsExpired(today)).OrderBy(c => c.ExpiresOn).ThenBy(c => c.Title);
@@ -50,8 +41,8 @@ public sealed class CouponWallet
     public IEnumerable<Coupon> Search(string term, DateOnly today) =>
         Available(today).Where(c =>
             c.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
-            || c.Category.Contains(term, StringComparison.OrdinalIgnoreCase)
-            || (c.Sku?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false));
+            || c.Description.Contains(term, StringComparison.OrdinalIgnoreCase)
+            || c.Departments.Any(d => d.Contains(term, StringComparison.OrdinalIgnoreCase)));
 
     private Coupon SetClipped(string id, bool clipped)
     {

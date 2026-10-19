@@ -170,6 +170,6 @@ public class MeijerClientCouponsTests
         var ex = await Assert.ThrowsExactlyAsync<MeijerApiException>(() => fake.CreateClient().GetCouponsAsync());
 
         StringAssert.Contains(ex.Message, new string('x', 300));
-        Assert.IsFalse(ex.Message.Contains("TAIL"), ex.Message);
+        Assert.DoesNotContain("TAIL", ex.Message);
     }
 }

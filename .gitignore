@@ -482,3 +482,7 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Meijer sign-in session and captured traffic
+session.bin
+*.har

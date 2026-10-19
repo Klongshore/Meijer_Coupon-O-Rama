@@ -24,10 +24,25 @@ dotnet run --project src/CouponORama.Cli -- help
 - `list [--all]`: show available coupons (`--all` includes expired)
 - `search <term>`: find coupons by title, description, or department
 - `clip <id>` / `unclip <id>`: change a coupon's clipped state
+- `login`: sign in to Meijer (Windows only, see below)
 - `help`: show usage
 
 Coupons are saved to `~/.coupon-o-rama/coupons.json`; override with `--data <file>` or the
 `COUPON_O_RAMA_DATA` environment variable.
+
+## Signing in
+
+`coupon-o-rama login` opens your installed Microsoft Edge on meijer.com. You sign in yourself (including
+any one-time code); the app never types or sees your password. Once you are signed in it captures the
+website session cookies, the site's API subscription key and your store id, then closes Edge. Run it
+about once a week, because the website session lasts roughly seven days.
+
+The session is saved as `session.bin` next to the coupon data file (by default
+`~/.coupon-o-rama/session.bin`), encrypted with Windows DPAPI so only your Windows account can read it.
+`login` needs Windows and Edge; other platforms print a message and exit.
+
+If login can't find the API key, set the `MEIJER_APIM_KEY` environment variable and run `login` again;
+that value is used in place of a captured key.
 
 ## Clip rules
 

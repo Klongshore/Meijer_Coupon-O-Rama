@@ -1,4 +1,6 @@
 using System.Globalization;
+using CouponORama.Cli.Login;
+using CouponORama.Core.Meijer;
 using CouponORama.Core.Models;
 using CouponORama.Core.Services;
 using CouponORama.Core.Storage;
@@ -14,6 +16,8 @@ if (dataIndex >= 0 && dataIndex + 1 < argList.Count)
     dataPath = argList[dataIndex + 1];
     argList.RemoveRange(dataIndex, 2);
 }
+
+var sessionPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dataPath))!, "session.bin");
 
 var today = DateOnly.FromDateTime(DateTime.Today);
 var wallet = new CouponWallet(JsonStore.LoadCoupons(dataPath));
@@ -38,19 +42,53 @@ try
             Console.WriteLine($"Unclipped: {wallet.Unclip(Require(rest, 0, "coupon id")).Title}");
             Save();
             break;
+        case "login":
+            return await LoginAsync();
         default:
             PrintHelp();
             break;
     }
     return 0;
 }
-catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException or FileNotFoundException or FormatException)
+catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException or FileNotFoundException or FormatException or TimeoutException)
 {
     Console.Error.WriteLine($"Error: {ex.Message}");
     return 1;
 }
 
 void Save() => JsonStore.SaveCoupons(dataPath, wallet.All);
+
+async Task<int> LoginAsync()
+{
+    if (!OperatingSystem.IsWindows())
+    {
+        Console.Error.WriteLine("The Meijer features need Windows (sign-in uses Microsoft Edge and Windows encryption).");
+        return 1;
+    }
+    var session = await EdgeLogin.RunAsync();
+    new MeijerSessionStore(sessionPath, new DpapiProtector()).Save(session);
+    Console.WriteLine($"Signed in. Store #{session.StoreId}. Session saved; it lasts about a week.");
+    return 0;
+}
+
+// Used by the Meijer commands (sync, clip, unclip) once they talk to the API.
+#pragma warning disable CS8321
+MeijerSession RequireSession()
+{
+    if (!OperatingSystem.IsWindows())
+    {
+        Console.Error.WriteLine("The Meijer features need Windows (sign-in uses Microsoft Edge and Windows encryption).");
+        Environment.Exit(1);
+    }
+    var session = new MeijerSessionStore(sessionPath, new DpapiProtector()).Load();
+    if (session is null)
+    {
+        Console.Error.WriteLine("Not signed in. Run \"coupon-o-rama login\" first.");
+        Environment.Exit(1);
+    }
+    return session;
+}
+#pragma warning restore CS8321
 
 static string Require(string[] values, int index, string name) =>
     index < values.Length ? values[index] : throw new ArgumentException($"Missing {name}.");
@@ -83,8 +121,9 @@ static void PrintHelp() => Console.WriteLine("""
       search <term>           Find coupons by title, description, or department
       clip <id>               Clip a coupon
       unclip <id>             Unclip a coupon
+      login                   Sign in to Meijer in Edge and save the session (Windows only)
       help                    Show this help
 
     Coupons are stored in ~/.coupon-o-rama/coupons.json unless --data or
-    COUPON_O_RAMA_DATA is set.
+    COUPON_O_RAMA_DATA is set. The login session (session.bin) is saved next to it.
     """);

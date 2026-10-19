@@ -13,3 +13,7 @@ Uses the five default labels: needs-triage, needs-info, ready-for-agent, ready-f
 ### Domain docs
 
 Single-context: one `CONTEXT.md` plus `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+## Pull requests
+
+Never squash-merge or rebase-merge. Always merge PRs with a merge commit (`merge_method: merge` / `gh pr merge --merge`) so every individual commit stays in `main`'s history.

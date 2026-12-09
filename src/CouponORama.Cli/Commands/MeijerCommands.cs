@@ -12,20 +12,20 @@ public static class MeijerCommands
     /// <summary>Runs <c>sync [--yes]</c>. Returns the process exit code.</summary>
     public static async Task<int> SyncAsync(string dataPath, string sessionPath, bool yes, DateOnly today)
     {
-        var rulesPath = ClipRulesStore.DefaultPathFor(dataPath);
-        var rules = ClipRulesStore.Load(rulesPath);
-        if (rules is null)
-        {
-            Console.Error.WriteLine($$"""
-                No clip rules found at {{rulesPath}}.
-                Create it, for example:
-                { "departments": ["Dairy"], "allowKeywords": ["tide"], "blockKeywords": ["baby"] }
-                """);
-            return 1;
-        }
-
         return await WithClientAsync(sessionPath, async client =>
         {
+            var rulesPath = ClipRulesStore.DefaultPathFor(dataPath);
+            var rules = ClipRulesStore.Load(rulesPath);
+            if (rules is null)
+            {
+                Console.Error.WriteLine($$"""
+                    No clip rules found at {{rulesPath}}.
+                    Create it, for example:
+                    { "departments": ["Dairy"], "allowKeywords": ["tide"], "blockKeywords": ["baby"] }
+                    """);
+                return 1;
+            }
+
             Console.WriteLine("Fetching coupons from your mPerks account…");
             var coupons = await client.GetCouponsAsync();
             var wallet = new CouponWallet(coupons);
@@ -62,11 +62,11 @@ public static class MeijerCommands
                     if (outcome.Result.Success)
                     {
                         wallet.Clip(coupon.Id);
-                        Console.WriteLine($"✓ {coupon.Title}");
+                        Console.WriteLine($"✓ {CliText.Truncate(coupon.Title, ProgressTitleWidth)}");
                     }
                     else
                     {
-                        Console.WriteLine($"✗ {coupon.Title}: {outcome.Result.Message} (code {outcome.Result.Code})");
+                        Console.WriteLine($"✗ {CliText.Truncate(coupon.Title, ProgressTitleWidth)}: {outcome.Result.Message} (code {outcome.Result.Code})");
                     }
                 });
             }
@@ -106,7 +106,10 @@ public static class MeijerCommands
             return 0;
         });
 
-    /// <summary>Signs in from the saved session and runs <paramref name="run"/>, turning Meijer errors into exit code 1.</summary>
+    /// <summary>
+    /// Signs in from the saved session and runs <paramref name="run"/>, turning Meijer and network
+    /// errors into exit code 1.
+    /// </summary>
     private static async Task<int> WithClientAsync(string sessionPath, Func<MeijerClient, Task<int>> run)
     {
         var session = SessionCommands.RequireSession(sessionPath);
@@ -120,7 +123,7 @@ public static class MeijerCommands
             Console.Error.WriteLine(ex.Message);
             return 1;
         }
-        catch (MeijerApiException ex)
+        catch (Exception ex) when (ex is MeijerApiException or HttpRequestException or TaskCanceledException)
         {
             Console.Error.WriteLine($"Error: {ex.Message}");
             return 1;
@@ -128,6 +131,8 @@ public static class MeijerCommands
     }
 
     private static void Save(string dataPath, CouponWallet wallet) => JsonStore.SaveCoupons(dataPath, wallet.All);
+
+    private const int ProgressTitleWidth = 80;
 
     // Preview column widths; a row comes to about 120 characters.
     private const int ValueWidth = 10, DepartmentWidth = 24, WhyWidth = 16, CouponWidth = 53;

@@ -48,7 +48,7 @@ public class SyncRunnerTests
     });
 
     [TestMethod]
-    public async Task AllClipsSucceed_Run_EveryCouponClippedInOrder()
+    public async Task AllClipsSucceed_Clipped_EveryCouponClippedInOrder()
     {
         Respond(Ok, Ok, Ok);
 
@@ -62,19 +62,20 @@ public class SyncRunnerTests
     }
 
     [TestMethod]
-    public async Task ThirdClipRefusedWithClipLimit_Run_StopsThereWithRemainingNotAttempted()
+    public async Task ThirdRefusalSaysClipLimit_Clipped_StopsThereWithRemainingNotAttempted()
     {
-        Respond(Ok, Ok, new ClipResult(false, 12, "Clip LIMIT reached"));
+        // Only 2 refusals in a row, so only the "limit" wording can stop it.
+        Respond(Refused, Ok, Refused, new ClipResult(false, 12, "Clip LIMIT reached"));
 
-        var result = await Runner().ClipAsync(Plan(5));
+        var result = await Runner().ClipAsync(Plan(6));
 
-        CollectionAssert.AreEqual(new[] { "1", "2", "3" }, _attempted);
+        CollectionAssert.AreEqual(new[] { "1", "2", "3", "4" }, _attempted);
         Assert.IsTrue(result.StoppedAtLimit);
         Assert.AreEqual(2, result.NotAttempted);
     }
 
     [TestMethod]
-    public async Task ThreeGenericRefusalsInARow_Run_StopsAsClipLimit()
+    public async Task ThreeGenericRefusalsInARow_Clipped_StopsAsClipLimit()
     {
         Respond(Ok, Refused, Refused, Refused);
 
@@ -86,7 +87,7 @@ public class SyncRunnerTests
     }
 
     [TestMethod]
-    public async Task SuccessBetweenRefusals_Run_ResetsCountAndDoesNotStop()
+    public async Task SuccessBetweenRefusals_Clipped_ResetsCountAndDoesNotStop()
     {
         Respond(Refused, Ok, Refused, Refused, Ok);
 
@@ -98,7 +99,7 @@ public class SyncRunnerTests
     }
 
     [TestMethod]
-    public async Task FourAttempts_Run_WaitsOnlyBetweenClips()
+    public async Task FourAttempts_Clipped_WaitsOnlyBetweenClips()
     {
         Respond(Ok, Ok, Ok, Ok);
 
@@ -110,7 +111,7 @@ public class SyncRunnerTests
     }
 
     [TestMethod]
-    public async Task RunStoppedAtLimit_Run_DoesNotWaitAfterLastAttempt()
+    public async Task StoppedAtLimit_Clipped_DoesNotWaitAfterLastAttempt()
     {
         Respond(Ok, new ClipResult(false, 12, "limit"));
 
@@ -120,7 +121,7 @@ public class SyncRunnerTests
     }
 
     [TestMethod]
-    public async Task OneClipThrows_Run_RecordedAsRefusalWithCodeMinusOneAndRunContinues()
+    public async Task OneClipThrows_Clipped_RecordedAsRefusalWithCodeMinusOneAndRunContinues()
     {
         Respond(Ok, new MeijerApiException("Meijer API 500 for api/offers/Clip"), Ok);
 
@@ -132,7 +133,7 @@ public class SyncRunnerTests
     }
 
     [TestMethod]
-    public async Task SignInExpiredDuringRun_Run_MeijerAuthExceptionPropagates()
+    public async Task SignInExpiredMidway_Clipped_MeijerAuthExceptionPropagates()
     {
         Respond(Ok, new MeijerAuthException("Your Meijer sign-in has expired."), Ok);
 
@@ -140,7 +141,7 @@ public class SyncRunnerTests
     }
 
     [TestMethod]
-    public async Task ProgressCallback_Run_CalledAfterEachAttemptInOrder()
+    public async Task ProgressCallback_Clipped_CalledAfterEachAttemptInOrder()
     {
         Respond(Ok, Refused);
         var seen = new List<string>();
@@ -148,5 +149,15 @@ public class SyncRunnerTests
         var result = await Runner().ClipAsync(Plan(2), o => seen.Add($"{o.Planned.Coupon.Id}:{o.Result.Success}"));
 
         CollectionAssert.AreEqual(new[] { "1:True", "2:False" }, seen);
+    }
+
+    [TestMethod]
+    public async Task CancelledDuringClip_Clipped_CancellationPropagates()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        Respond(new OperationCanceledException(cts.Token));
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Runner().ClipAsync(Plan(2), ct: cts.Token));
     }
 }

@@ -21,14 +21,30 @@ dotnet run --project src/CouponORama.Cli -- help
 
 ## Commands
 
-- `list [--all]`: show available coupons (`--all` includes expired)
-- `search <term>`: find coupons by title, description, or department
-- `clip <id>` / `unclip <id>`: change a coupon's clipped state
-- `login`: sign in to Meijer (Windows only; see [Signing in](#signing-in))
+- `login`: sign in to Meijer in Microsoft Edge (Windows only, about once a week; see
+  [Signing in](#signing-in))
+- `sync [--yes]`: fetch the Coupons from your mPerks account, show a Preview of the ones your
+  [Clip rules](#clip-rules) match, and, once you confirm, clip them best first. `--yes` clips
+  without asking. A Sync only ever clips; it never unclips.
+- `list [--clipped|--all]`: show the cached Coupons from the last Sync, soonest expiry first
+  (`--clipped`: only clipped ones; `--all`: include expired ones). No network.
+- `search <term>`: find cached Coupons by title, description, or Department
+- `clip <id>` / `unclip <id>`: clip or unclip one Coupon on your mPerks account
 - `help`: show usage
 
-Coupons are saved to `~/.coupon-o-rama/coupons.json`; override with `--data <file>` or the
-`COUPON_O_RAMA_DATA` environment variable.
+`sync`, `clip` and `unclip` talk to Meijer, so they need Windows and a saved sign-in.
+
+### A typical week
+
+1. `login`, about once a week, when the Meijer commands say your sign-in has expired.
+2. Edit `rules.json` when your tastes change (see [Clip rules](#clip-rules)).
+3. `sync`: check the Preview, answer `y`, and the matching Coupons are clipped. Meijer limits
+   how many Coupons can be clipped at once (the Clip limit); when it starts refusing, the Sync
+   stops and says how many were not clipped.
+
+Coupons are cached in `~/.coupon-o-rama/coupons.json`; override with `--data <file>` or the
+`COUPON_O_RAMA_DATA` environment variable. The mPerks account is the source of truth: each Sync
+replaces the cache.
 
 ## Signing in
 

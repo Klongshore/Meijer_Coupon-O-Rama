@@ -1,11 +1,12 @@
 using System.Globalization;
+using System.Text;
 using CouponORama.Cli.Commands;
 using CouponORama.Core.Meijer;
-using CouponORama.Core.Models;
 using CouponORama.Core.Services;
 using CouponORama.Core.Storage;
 
 CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+Console.OutputEncoding = Encoding.UTF8;
 
 var dataPath = Environment.GetEnvironmentVariable("COUPON_O_RAMA_DATA")
     ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".coupon-o-rama", "coupons.json");
@@ -28,26 +29,23 @@ try
     switch (command)
     {
         case "list":
-            PrintCoupons(rest.Contains("--all") ? wallet.All.OrderBy(c => c.ExpiresOn) : wallet.Available(today));
-            break;
+            LocalCommands.List(wallet, rest, today);
+            return 0;
         case "search":
-            PrintCoupons(wallet.Search(Require(rest, 0, "search term"), today));
-            break;
+            LocalCommands.Search(wallet, Require(rest, 0, "search term"), today);
+            return 0;
+        case "sync":
+            return await MeijerCommands.SyncAsync(dataPath, sessionPath, rest.Contains("--yes"), today);
         case "clip":
-            Console.WriteLine($"Clipped: {wallet.Clip(Require(rest, 0, "coupon id")).Title}");
-            Save();
-            break;
+            return await MeijerCommands.ClipAsync(dataPath, sessionPath, Require(rest, 0, "coupon id"), clip: true);
         case "unclip":
-            Console.WriteLine($"Unclipped: {wallet.Unclip(Require(rest, 0, "coupon id")).Title}");
-            Save();
-            break;
+            return await MeijerCommands.ClipAsync(dataPath, sessionPath, Require(rest, 0, "coupon id"), clip: false);
         case "login":
             return await SessionCommands.LoginAsync(sessionPath);
         default:
             PrintHelp();
-            break;
+            return 0;
     }
-    return 0;
 }
 catch (Exception ex) when (ex is ArgumentException or TimeoutException or InvalidOperationException or KeyNotFoundException or FileNotFoundException or FormatException)
 {
@@ -55,28 +53,8 @@ catch (Exception ex) when (ex is ArgumentException or TimeoutException or Invali
     return 1;
 }
 
-void Save() => JsonStore.SaveCoupons(dataPath, wallet.All);
-
 static string Require(string[] values, int index, string name) =>
     index < values.Length ? values[index] : throw new ArgumentException($"Missing {name}.");
-
-static void PrintCoupons(IEnumerable<Coupon> coupons)
-{
-    var list = coupons.ToList();
-    if (list.Count == 0)
-    {
-        Console.WriteLine("No coupons yet. Run \"coupon-o-rama sync\" to fetch them from your mPerks account.");
-        return;
-    }
-    Console.WriteLine($"{"",2} {"ID",-12} {"Discount",-12} {"Ends",-5} {"Department",-14} Coupon");
-    foreach (var c in list)
-    {
-        var department = c.Departments.FirstOrDefault() ?? "";
-        Console.WriteLine($"{(c.Clipped ? "✂" : " "),2} {c.Id,-12} {c.DescribeDiscount(),-12} {c.ExpiresOn:MM/dd} {department,-14} {Truncate($"{c.Title} {c.Description}".Trim(), 60)}");
-    }
-}
-
-static string Truncate(string text, int max) => text.Length <= max ? text : text[..(max - 1)] + "…";
 
 static void PrintHelp() => Console.WriteLine("""
     Meijer Coupon-O-Rama
@@ -84,14 +62,16 @@ static void PrintHelp() => Console.WriteLine("""
     Usage: coupon-o-rama [--data <file>] <command> [args]
 
     Commands:
-      list [--all]            Show available coupons (--all includes expired). ✂ = clipped
-      search <term>           Find coupons by title, description, or department
-      clip <id>               Clip a coupon
-      unclip <id>             Unclip a coupon
-      login                   Sign in to Meijer in Microsoft Edge (Windows; about once a week)
-      help                    Show this help
+      login                    Sign in to Meijer in Microsoft Edge (Windows; about once a week)
+      sync [--yes]             Fetch Coupons from your mPerks account, Preview the ones your Clip rules match, then clip them
+      list [--clipped|--all]   Show cached Coupons (--clipped: only clipped; --all: include expired). ✂ = clipped
+      search <term>            Find cached Coupons by title, description, or Department
+      clip <id>                Clip a Coupon to your mPerks account
+      unclip <id>              Unclip a Coupon from your mPerks account
+      help                     Show this help
 
-    Coupons are stored in ~/.coupon-o-rama/coupons.json unless --data or
-    COUPON_O_RAMA_DATA is set. The Meijer session is saved, encrypted for your
-    Windows account, as session.bin in the same folder.
+    Coupons are cached in ~/.coupon-o-rama/coupons.json unless --data or
+    COUPON_O_RAMA_DATA is set. Clip rules are read from rules.json and the Meijer
+    session (encrypted for your Windows account) from session.bin, both in the
+    same folder.
     """);

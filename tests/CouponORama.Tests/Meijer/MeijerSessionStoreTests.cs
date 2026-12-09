@@ -112,9 +112,13 @@ public class MeijerSessionStoreTests
     }
 
     [TestMethod]
-    public void MissingFile_Deleted_DoesNotThrow()
+    public void MissingFile_Deleted_StillLoadsAsNull()
     {
-        new MeijerSessionStore(_path, ReversingProtector()).Delete();
+        var store = new MeijerSessionStore(_path, ReversingProtector());
+
+        store.Delete();
+
+        Assert.IsNull(store.Load());
     }
 
     [TestMethod]

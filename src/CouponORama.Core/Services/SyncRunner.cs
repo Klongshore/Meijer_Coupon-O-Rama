@@ -1,0 +1,66 @@
+using CouponORama.Core.Meijer;
+using CouponORama.Core.Models;
+using CouponORama.Core.Rules;
+
+namespace CouponORama.Core.Services;
+
+/// <summary>Where Coupons come from and get clipped: the mPerks account (see <see cref="MeijerClient"/>).</summary>
+public interface ICouponSource
+{
+    Task<IReadOnlyList<Coupon>> GetCouponsAsync(CancellationToken ct = default);
+    Task<ClipResult> ClipAsync(string couponId, CancellationToken ct = default);
+    Task<ClipResult> UnclipAsync(string couponId, CancellationToken ct = default);
+}
+
+public sealed record ClipOutcome(PlannedClip Planned, ClipResult Result);
+
+public sealed record ClipRunResult(
+    IReadOnlyList<ClipOutcome> Outcomes,
+    int NotAttempted,          // planned Coupons never tried because we stopped early
+    bool StoppedAtLimit);
+
+public sealed class SyncRunner(ICouponSource source, Func<TimeSpan, CancellationToken, Task>? delay = null)
+{
+    public static readonly TimeSpan DelayBetweenClips = TimeSpan.FromSeconds(1.5);
+
+    /// <summary>This many refusals in a row are taken to mean the Clip limit was reached.</summary>
+    private const int RefusalsInARowForLimit = 3;
+
+    private readonly Func<TimeSpan, CancellationToken, Task> _delay = delay ?? Task.Delay;
+
+    /// <summary>Clips the plan's Coupons in order, best first.</summary>
+    public async Task<ClipRunResult> ClipAsync(ClipPlan plan, Action<ClipOutcome>? onEach = null, CancellationToken ct = default)
+    {
+        var outcomes = new List<ClipOutcome>();
+        var refusalsInARow = 0;
+        foreach (var planned in plan.ToClip)
+        {
+            if (outcomes.Count > 0)
+                await _delay(DelayBetweenClips, ct);
+            var result = await TryClipAsync(planned.Coupon.Id, ct);
+            var outcome = new ClipOutcome(planned, result);
+            outcomes.Add(outcome);
+            onEach?.Invoke(outcome);
+            refusalsInARow = result.Success ? 0 : refusalsInARow + 1;
+            if (IsClipLimit(result) || refusalsInARow >= RefusalsInARowForLimit)
+                return new ClipRunResult(outcomes, plan.ToClip.Count - outcomes.Count, true);
+        }
+        return new ClipRunResult(outcomes, 0, false);
+    }
+
+    /// <summary>A failure on one Coupon is a refusal (code -1), except an expired sign-in or cancellation.</summary>
+    private async Task<ClipResult> TryClipAsync(string couponId, CancellationToken ct)
+    {
+        try
+        {
+            return await source.ClipAsync(couponId, ct);
+        }
+        catch (Exception ex) when (ex is not MeijerAuthException && !(ex is OperationCanceledException && ct.IsCancellationRequested))
+        {
+            return new ClipResult(false, -1, ex.Message);
+        }
+    }
+
+    private static bool IsClipLimit(ClipResult result) =>
+        !result.Success && result.Message.Contains("limit", StringComparison.OrdinalIgnoreCase);
+}

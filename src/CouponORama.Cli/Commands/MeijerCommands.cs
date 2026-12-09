@@ -1,0 +1,161 @@
+using CouponORama.Core.Meijer;
+using CouponORama.Core.Models;
+using CouponORama.Core.Rules;
+using CouponORama.Core.Services;
+using CouponORama.Core.Storage;
+
+namespace CouponORama.Cli.Commands;
+
+/// <summary>The commands that act on the mPerks account: <c>sync</c>, <c>clip</c> and <c>unclip</c>.</summary>
+public static class MeijerCommands
+{
+    /// <summary>Runs <c>sync [--yes]</c>. Returns the process exit code.</summary>
+    public static async Task<int> SyncAsync(string dataPath, string sessionPath, bool yes, DateOnly today)
+    {
+        return await WithClientAsync(sessionPath, async client =>
+        {
+            var rulesPath = ClipRulesStore.DefaultPathFor(dataPath);
+            var rules = ClipRulesStore.Load(rulesPath);
+            if (rules is null)
+            {
+                Console.Error.WriteLine($$"""
+                    No clip rules found at {{rulesPath}}.
+                    Create it, for example:
+                    { "departments": ["Dairy"], "allowKeywords": ["tide"], "blockKeywords": ["baby"] }
+                    """);
+                return 1;
+            }
+
+            Console.WriteLine("Fetching coupons from your mPerks account…");
+            var coupons = await client.GetCouponsAsync();
+            var wallet = new CouponWallet(coupons);
+            Save(dataPath, wallet);
+
+            var plan = ClipPlanner.Plan(coupons, rules, today);
+            PrintPreview(plan);
+            if (plan.ToClip.Count == 0)
+            {
+                Console.WriteLine("Nothing to clip.");
+                return 0;
+            }
+
+            if (!yes)
+            {
+                if (Console.IsInputRedirected)
+                {
+                    Console.WriteLine("Not clipping: run with --yes to clip without asking.");
+                    return 0;
+                }
+                Console.Write($"Clip these {plan.ToClip.Count} coupons? [y/N] ");
+                var answer = Console.ReadLine()?.Trim();
+                if (!string.Equals(answer, "y", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(answer, "yes", StringComparison.OrdinalIgnoreCase))
+                    return 0;
+            }
+
+            ClipRunResult result;
+            try
+            {
+                result = await new SyncRunner(client).ClipAsync(plan, outcome =>
+                {
+                    var coupon = outcome.Planned.Coupon;
+                    if (outcome.Result.Success)
+                    {
+                        wallet.Clip(coupon.Id);
+                        Console.WriteLine($"✓ {CliText.Truncate(coupon.Title, ProgressTitleWidth)}");
+                    }
+                    else
+                    {
+                        Console.WriteLine($"✗ {CliText.Truncate(coupon.Title, ProgressTitleWidth)}: {outcome.Result.Message} (code {outcome.Result.Code})");
+                    }
+                });
+            }
+            finally
+            {
+                Save(dataPath, wallet);
+            }
+
+            var clipped = result.Outcomes.Count(o => o.Result.Success);
+            Console.WriteLine($"Clipped {clipped} of {plan.ToClip.Count}.");
+            if (result.StoppedAtLimit)
+                Console.WriteLine(
+                    $"Stopped: Meijer refused further clips (probably the Clip limit). {result.NotAttempted} coupons were not clipped.");
+            return 0;
+        });
+    }
+
+    /// <summary>Runs <c>clip &lt;id&gt;</c> (or <c>unclip &lt;id&gt;</c> when <paramref name="clip"/> is false).</summary>
+    public static Task<int> ClipAsync(string dataPath, string sessionPath, string couponId, bool clip) =>
+        WithClientAsync(sessionPath, async client =>
+        {
+            var result = clip ? await client.ClipAsync(couponId) : await client.UnclipAsync(couponId);
+            if (!result.Success)
+            {
+                Console.Error.WriteLine($"Error: Meijer refused: {result.Message} (code {result.Code})");
+                return 1;
+            }
+
+            var wallet = new CouponWallet(JsonStore.LoadCoupons(dataPath));
+            var title = couponId;
+            if (wallet.Find(couponId) is not null)
+            {
+                title = (clip ? wallet.Clip(couponId) : wallet.Unclip(couponId)).Title;
+                Save(dataPath, wallet);
+            }
+            Console.WriteLine($"{(clip ? "Clipped" : "Unclipped")}: {title}");
+            return 0;
+        });
+
+    /// <summary>
+    /// Signs in from the saved session and runs <paramref name="run"/>, turning Meijer and network
+    /// errors into exit code 1.
+    /// </summary>
+    private static async Task<int> WithClientAsync(string sessionPath, Func<MeijerClient, Task<int>> run)
+    {
+        var session = SessionCommands.RequireSession(sessionPath);
+        using var http = new HttpClient();
+        try
+        {
+            return await run(new MeijerClient(http, session));
+        }
+        catch (MeijerAuthException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 1;
+        }
+        catch (Exception ex) when (ex is MeijerApiException or HttpRequestException or TaskCanceledException)
+        {
+            Console.Error.WriteLine($"Error: {ex.Message}");
+            return 1;
+        }
+    }
+
+    private static void Save(string dataPath, CouponWallet wallet) => JsonStore.SaveCoupons(dataPath, wallet.All);
+
+    private const int ProgressTitleWidth = 80;
+
+    // Preview column widths; a row comes to about 120 characters.
+    private const int ValueWidth = 10, DepartmentWidth = 24, WhyWidth = 16, CouponWidth = 53;
+
+    private static void PrintPreview(ClipPlan plan)
+    {
+        if (plan.ToClip.Count > 0)
+        {
+            Console.WriteLine($"{"#",2}  {"Value",-ValueWidth}  {"Ends",-5}  {"Department",-DepartmentWidth}  {"Why",-WhyWidth}  Coupon");
+            var row = 0;
+            foreach (var planned in plan.ToClip)
+            {
+                var c = planned.Coupon;
+                Console.WriteLine(
+                    $"{++row,2}  {Cell(c.DescribeDiscount(), ValueWidth)}  {c.ExpiresOn:MM/dd}  " +
+                    $"{Cell(SyncPreview.Department(planned), DepartmentWidth)}  {Cell(planned.Match.Reason, WhyWidth)}  " +
+                    CliText.Truncate($"{c.Title} {c.Description}".Trim(), CouponWidth));
+            }
+        }
+        Console.WriteLine(
+            $"{plan.ToClip.Count} coupons match · {plan.Blocked} skipped (blocked) · " +
+            $"{plan.AlreadyClipped} already clipped · {plan.NotMatched} not matched");
+    }
+
+    private static string Cell(string text, int width) => CliText.Truncate(text, width).PadRight(width);
+}

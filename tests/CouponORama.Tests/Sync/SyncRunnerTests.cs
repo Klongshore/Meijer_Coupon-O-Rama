@@ -1,0 +1,163 @@
+using CouponORama.Core.Meijer;
+using CouponORama.Core.Models;
+using CouponORama.Core.Rules;
+using CouponORama.Core.Services;
+using Moq;
+
+namespace CouponORama.Tests.Sync;
+
+[TestClass]
+public class SyncRunnerTests
+{
+    private static readonly ClipResult Ok = new(true, 0, "Clipped");
+    private static readonly ClipResult Refused = new(false, 7, "Not available");
+
+    private readonly Mock<ICouponSource> _source = new(MockBehavior.Strict);
+    private readonly List<string> _attempted = [];
+    private readonly List<TimeSpan> _delays = [];
+
+    private static ClipPlan Plan(int count) => new(
+        Enumerable.Range(1, count)
+            .Select(i => new PlannedClip(
+                new Coupon { Id = i.ToString(), Title = $"Coupon {i}" },
+                new RuleMatch(MatchKind.Department, "dept Dairy")))
+            .ToList(),
+        0, 0, 0);
+
+    /// <summary>Clip responses in order; an Exception in the list is thrown for that attempt.</summary>
+    private void Respond(params object[] responses)
+    {
+        var queue = new Queue<object>(responses);
+        _source.Setup(s => s.ClipAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns((string id, CancellationToken _) =>
+            {
+                _attempted.Add(id);
+                return queue.Dequeue() switch
+                {
+                    Exception ex => Task.FromException<ClipResult>(ex),
+                    ClipResult r => Task.FromResult(r),
+                    var other => throw new InvalidOperationException($"Bad response {other}"),
+                };
+            });
+    }
+
+    private SyncRunner Runner() => new(_source.Object, (span, _) =>
+    {
+        _delays.Add(span);
+        return Task.CompletedTask;
+    });
+
+    [TestMethod]
+    public async Task AllClipsSucceed_Clipped_EveryCouponClippedInOrder()
+    {
+        Respond(Ok, Ok, Ok);
+
+        var result = await Runner().ClipAsync(Plan(3));
+
+        CollectionAssert.AreEqual(new[] { "1", "2", "3" }, _attempted);
+        CollectionAssert.AreEqual(new[] { "1", "2", "3" }, result.Outcomes.Select(o => o.Planned.Coupon.Id).ToArray());
+        Assert.IsTrue(result.Outcomes.All(o => o.Result.Success));
+        Assert.IsFalse(result.StoppedAtLimit);
+        Assert.AreEqual(0, result.NotAttempted);
+    }
+
+    [TestMethod]
+    public async Task ThirdRefusalSaysClipLimit_Clipped_StopsThereWithRemainingNotAttempted()
+    {
+        // Only 2 refusals in a row, so only the "limit" wording can stop it.
+        Respond(Refused, Ok, Refused, new ClipResult(false, 12, "Clip LIMIT reached"));
+
+        var result = await Runner().ClipAsync(Plan(6));
+
+        CollectionAssert.AreEqual(new[] { "1", "2", "3", "4" }, _attempted);
+        Assert.IsTrue(result.StoppedAtLimit);
+        Assert.AreEqual(2, result.NotAttempted);
+    }
+
+    [TestMethod]
+    public async Task ThreeGenericRefusalsInARow_Clipped_StopsAsClipLimit()
+    {
+        Respond(Ok, Refused, Refused, Refused);
+
+        var result = await Runner().ClipAsync(Plan(6));
+
+        Assert.HasCount(4, _attempted);
+        Assert.IsTrue(result.StoppedAtLimit);
+        Assert.AreEqual(2, result.NotAttempted);
+    }
+
+    [TestMethod]
+    public async Task SuccessBetweenRefusals_Clipped_ResetsCountAndDoesNotStop()
+    {
+        Respond(Refused, Ok, Refused, Refused, Ok);
+
+        var result = await Runner().ClipAsync(Plan(5));
+
+        Assert.HasCount(5, _attempted);
+        Assert.IsFalse(result.StoppedAtLimit);
+        Assert.AreEqual(0, result.NotAttempted);
+    }
+
+    [TestMethod]
+    public async Task FourAttempts_Clipped_WaitsOnlyBetweenClips()
+    {
+        Respond(Ok, Ok, Ok, Ok);
+
+        await Runner().ClipAsync(Plan(4));
+
+        CollectionAssert.AreEqual(
+            new[] { TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(1.5) },
+            _delays);
+    }
+
+    [TestMethod]
+    public async Task StoppedAtLimit_Clipped_DoesNotWaitAfterLastAttempt()
+    {
+        Respond(Ok, new ClipResult(false, 12, "limit"));
+
+        await Runner().ClipAsync(Plan(5));
+
+        Assert.HasCount(1, _delays);
+    }
+
+    [TestMethod]
+    public async Task OneClipThrows_Clipped_RecordedAsRefusalWithCodeMinusOneAndRunContinues()
+    {
+        Respond(Ok, new MeijerApiException("Meijer API 500 for api/offers/Clip"), Ok);
+
+        var result = await Runner().ClipAsync(Plan(3));
+
+        Assert.AreEqual(new ClipResult(false, -1, "Meijer API 500 for api/offers/Clip"), result.Outcomes[1].Result);
+        Assert.HasCount(3, result.Outcomes);
+        Assert.IsFalse(result.StoppedAtLimit);
+    }
+
+    [TestMethod]
+    public async Task SignInExpiredMidway_Clipped_MeijerAuthExceptionPropagates()
+    {
+        Respond(Ok, new MeijerAuthException("Your Meijer sign-in has expired."), Ok);
+
+        await Assert.ThrowsExactlyAsync<MeijerAuthException>(() => Runner().ClipAsync(Plan(3)));
+    }
+
+    [TestMethod]
+    public async Task ProgressCallback_Clipped_CalledAfterEachAttemptInOrder()
+    {
+        Respond(Ok, Refused);
+        var seen = new List<string>();
+
+        var result = await Runner().ClipAsync(Plan(2), o => seen.Add($"{o.Planned.Coupon.Id}:{o.Result.Success}"));
+
+        CollectionAssert.AreEqual(new[] { "1:True", "2:False" }, seen);
+    }
+
+    [TestMethod]
+    public async Task CancelledDuringClip_Clipped_CancellationPropagates()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        Respond(new OperationCanceledException(cts.Token));
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Runner().ClipAsync(Plan(2), ct: cts.Token));
+    }
+}

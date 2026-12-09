@@ -24,10 +24,40 @@ dotnet run --project src/CouponORama.Cli -- help
 - `list [--all]`: show available coupons (`--all` includes expired)
 - `search <term>`: find coupons by title, description, or department
 - `clip <id>` / `unclip <id>`: change a coupon's clipped state
+- `login`: sign in to Meijer (Windows only; see [Signing in](#signing-in))
 - `help`: show usage
 
 Coupons are saved to `~/.coupon-o-rama/coupons.json`; override with `--data <file>` or the
 `COUPON_O_RAMA_DATA` environment variable.
+
+## Signing in
+
+The commands that talk to Meijer need your meijer.com website session. Run this about once a
+week, on Windows:
+
+```bash
+dotnet run --project src/CouponORama.Cli -- login
+```
+
+`login` opens a **Microsoft Edge** window at meijer.com. **You sign in yourself** in that
+window, including any one-time code Okta asks for; the app never sees or types your password.
+Once you're signed in, the app picks up the website's session cookies, its API subscription key
+and your store number, closes Edge, and prints `Signed in. Store #<number>.` It gives up after 5
+minutes if you haven't finished.
+
+- **Where it's stored:** `session.bin`, in the same folder as the coupon data file (by default
+  `~/.coupon-o-rama/session.bin`).
+- **How it's protected:** the file is encrypted with Windows DPAPI for **your Windows account**,
+  so other Windows users, and other computers, can't read it. If it can't be decrypted, the app
+  treats you as signed out.
+- **How long it lasts:** about a week, after which Meijer ends the website session. Run `login`
+  again.
+- **API key override:** if `login` says it couldn't find Meijer's API key, set the
+  `MEIJER_APIM_KEY` environment variable to the key and run `login` again. `login` saves it
+  when it can't capture one itself, and the Meijer commands use it in place of the saved key.
+
+`login` needs Windows and Microsoft Edge (already installed on Windows 10 and 11). Nothing extra
+needs downloading: the app drives your installed Edge, so don't run `playwright install`.
 
 ## Clip rules
 

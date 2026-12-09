@@ -21,7 +21,8 @@ public sealed class MeijerClient(HttpClient http, MeijerSession session, TimePro
     private const string OffersType = "application/vnd.meijer.digitalmperks.offers-v1.0+json";
     private const string ClipType = "application/vnd.meijer.digitalmperks.clip-v1.0+json";
     private const string UnclipType = "application/vnd.meijer.digitalmperks.unclip-v1.0+json";
-    private const string ApimKeyVariable = "MEIJER_APIM_KEY";
+    /// <summary>Environment variable that overrides the API subscription key saved with the session.</summary>
+    public const string ApimKeyVariable = "MEIJER_APIM_KEY";
     private const string UserAgent =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 Edg/141.0.0.0";
     private const string ExpiredMessage = "Your Meijer sign-in has expired. Run \"coupon-o-rama login\".";

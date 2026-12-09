@@ -1,4 +1,6 @@
 using System.Globalization;
+using CouponORama.Cli.Commands;
+using CouponORama.Core.Meijer;
 using CouponORama.Core.Models;
 using CouponORama.Core.Services;
 using CouponORama.Core.Storage;
@@ -15,6 +17,7 @@ if (dataIndex >= 0 && dataIndex + 1 < argList.Count)
     argList.RemoveRange(dataIndex, 2);
 }
 
+var sessionPath = MeijerSessionStore.DefaultPathFor(dataPath);
 var today = DateOnly.FromDateTime(DateTime.Today);
 var wallet = new CouponWallet(JsonStore.LoadCoupons(dataPath));
 var command = argList.FirstOrDefault()?.ToLowerInvariant() ?? "help";
@@ -38,13 +41,15 @@ try
             Console.WriteLine($"Unclipped: {wallet.Unclip(Require(rest, 0, "coupon id")).Title}");
             Save();
             break;
+        case "login":
+            return await SessionCommands.LoginAsync(sessionPath);
         default:
             PrintHelp();
             break;
     }
     return 0;
 }
-catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException or FileNotFoundException or FormatException)
+catch (Exception ex) when (ex is ArgumentException or TimeoutException or InvalidOperationException or KeyNotFoundException or FileNotFoundException or FormatException)
 {
     Console.Error.WriteLine($"Error: {ex.Message}");
     return 1;
@@ -83,8 +88,10 @@ static void PrintHelp() => Console.WriteLine("""
       search <term>           Find coupons by title, description, or department
       clip <id>               Clip a coupon
       unclip <id>             Unclip a coupon
+      login                   Sign in to Meijer in Microsoft Edge (Windows; about once a week)
       help                    Show this help
 
     Coupons are stored in ~/.coupon-o-rama/coupons.json unless --data or
-    COUPON_O_RAMA_DATA is set.
+    COUPON_O_RAMA_DATA is set. The Meijer session is saved, encrypted for your
+    Windows account, as session.bin in the same folder.
     """);

@@ -482,3 +482,7 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Coupon-O-Rama: the saved Meijer session and browser network captures hold sign-in secrets
+session.bin
+*.har

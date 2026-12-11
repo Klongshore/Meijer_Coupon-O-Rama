@@ -137,6 +137,26 @@ The Clip budget counts **every** Coupon clipped on the account, not just new cli
 only expired Coupons are left out of the count. A Sync clips only the best-ranked matches that fit, and the Preview says how
 many were left out. `clip <id>` ignores the budget.
 
+## Savings
+
+Every Coupon a Sync clips is added at once to `clip-log.csv`, next to `rules.json` (by default
+`~/.coupon-o-rama/clip-log.csv`). It opens in Excel.
+
+| Column | Meaning |
+|---|---|
+| `clippedAt` | When it was clipped, local time with offset, e.g. `2026-12-11T09:14:02-05:00` |
+| `couponId` | Meijer's offer id |
+| `title` | e.g. `$3.00 off 1` |
+| `description` | Usually names the product |
+| `discountType` | `AmountOff` or `PercentOff` |
+| `value` | Dollars or percent, e.g. `3.00` |
+| `expiresOn` | Last day the Coupon is valid |
+| `source` | `sync` or `manual` |
+
+Each Coupon is counted once, even if it is later unclipped and clipped again. The file only
+grows: rows are never rewritten or removed, and refused clips are not logged. A Sync that stops
+or crashes has still logged what it clipped.
+
 ## How it talks to Meijer
 
 Meijer has no public mPerks API, so `MeijerClient` (in `src/CouponORama.Core/Meijer/`) calls the

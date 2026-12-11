@@ -1,6 +1,7 @@
 using CouponORama.Core.Meijer;
 using CouponORama.Core.Models;
 using CouponORama.Core.Rules;
+using CouponORama.Core.Savings;
 using CouponORama.Core.Services;
 using CouponORama.Core.Storage;
 
@@ -55,6 +56,7 @@ public sealed class SyncWorkflow(IMperksAccount account, DataFiles files, SyncEn
                 if (outcome.Result.Success)
                 {
                     wallet.Clip(coupon.Id);
+                    ClipLogStore.Append(files.ClipLog, ClipLogStore.EntryFor(coupon, env.Time.GetLocalNow(), "sync"));
                     onEvent?.Invoke(new CouponClipped(coupon));
                 }
                 else

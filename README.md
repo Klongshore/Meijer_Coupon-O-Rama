@@ -43,7 +43,8 @@ dotnet run --project src/CouponORama.Cli -- help
    Meijer limits how many Coupons can be clipped at once (the Clip limit); when it starts
    refusing, the Sync stops and says how many were not clipped.
    Before clipping, the Sync prints a rough estimate (a full Sync of 105 Coupons takes about
-   33 minutes), and it takes a break every so often (see [Settings](#settings)).
+   33 minutes), and it takes a 7-minute break after every 17 minutes of clipping, then carries on (both are
+   settings; see [Settings](#settings)).
 
 Coupons are cached in `~/.coupon-o-rama/coupons.json`; override with `--data <file>` or the
 `COUPON_O_RAMA_DATA` environment variable. The mPerks account is the source of truth: each Sync

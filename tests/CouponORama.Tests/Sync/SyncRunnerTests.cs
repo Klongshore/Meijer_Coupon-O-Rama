@@ -130,7 +130,7 @@ public class SyncRunnerTests
     }
 
     /// <summary>Each Clip takes 1 minute of fake time; each Delay advances the clock by its span.</summary>
-    private SyncRunner TimedRunner(ClipPacing pacing, TimeSpan clipTime, List<ClipWait> waits, Action? onRandom = null)
+    private SyncRunner TimedRunner(ClipPacing pacing, TimeSpan clipTime, Action? onRandom = null)
     {
         var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 11, 9, 0, 0, TimeSpan.Zero));
         _source.Setup(s => s.ClipAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -150,7 +150,7 @@ public class SyncRunnerTests
         var pacing = new ClipPacing(TimeSpan.Zero, TimeSpan.Zero, TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(7));
         var waits = new List<ClipWait>();
 
-        await TimedRunner(pacing, TimeSpan.FromMinutes(1), waits).ClipAsync(Plan(6), onWait: waits.Add);
+        await TimedRunner(pacing, TimeSpan.FromMinutes(1)).ClipAsync(Plan(6), onWait: waits.Add);
 
         CollectionAssert.AreEqual(
             new[] { WaitKind.Pause, WaitKind.Pause, WaitKind.Break, WaitKind.Pause, WaitKind.Pause },
@@ -163,7 +163,7 @@ public class SyncRunnerTests
         var pacing = new ClipPacing(TimeSpan.Zero, TimeSpan.Zero, TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(7));
         var waits = new List<ClipWait>();
 
-        await TimedRunner(pacing, TimeSpan.FromMinutes(1), waits).ClipAsync(Plan(3), onWait: waits.Add);
+        await TimedRunner(pacing, TimeSpan.FromMinutes(1)).ClipAsync(Plan(3), onWait: waits.Add);
 
         CollectionAssert.AreEqual(new[] { WaitKind.Pause, WaitKind.Break }, waits.Select(w => w.Kind).ToArray());
     }
@@ -175,11 +175,12 @@ public class SyncRunnerTests
         var waits = new List<ClipWait>();
         var randomCalls = 0;
 
-        await TimedRunner(pacing, TimeSpan.FromMinutes(1), waits, () => randomCalls++).ClipAsync(Plan(3), onWait: waits.Add);
+        await TimedRunner(pacing, TimeSpan.FromMinutes(1), () => randomCalls++).ClipAsync(Plan(3), onWait: waits.Add);
 
         // Clip 1 takes 1 min, so both waits are breaks: no random draws at all.
         Assert.AreEqual(0, randomCalls);
         CollectionAssert.AreEqual(new[] { TimeSpan.FromMinutes(7), TimeSpan.FromMinutes(7) }, _delays);
+        CollectionAssert.AreEqual(new[] { TimeSpan.FromMinutes(7), TimeSpan.FromMinutes(7) }, waits.Select(w => w.Length).ToArray());
         Assert.IsTrue(waits.All(w => w.Kind == WaitKind.Break));
     }
 

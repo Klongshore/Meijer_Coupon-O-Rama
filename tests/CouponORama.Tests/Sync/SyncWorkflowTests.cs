@@ -1,5 +1,6 @@
 using CouponORama.Core.Meijer;
 using CouponORama.Core.Models;
+using CouponORama.Core.Savings;
 using CouponORama.Core.Services;
 using CouponORama.Core.Storage;
 using CouponORama.Core.Sync;
@@ -182,6 +183,44 @@ public class SyncWorkflowTests
         Assert.IsTrue(result.Stopped);
         Assert.AreEqual(2, result.NotAttempted);
         CollectionAssert.AreEqual(new[] { "1" }, Cached().Where(c => c.Clipped).Select(c => c.Id).ToArray());
+    }
+
+    [TestMethod]
+    public async Task SecondCouponRefused_Clip_LogsOnlyClippedCouponsWithClockTime()
+    {
+        var preparation = await PrepareThree();
+        _account.ClipResults["2"] = new ClipResult(false, 7, "Not available");
+
+        await _workflow.ClipAsync(preparation);
+
+        var log = ClipLogStore.Load(_folder.Files.ClipLog);
+        CollectionAssert.AreEqual(new[] { "1", "3" }, log.Select(e => e.CouponId).ToArray());
+        Assert.IsTrue(log.All(e => e.Source == "sync"));
+        Assert.AreEqual(new DateTimeOffset(2026, 12, 11, 9, 0, 0, TimeSpan.Zero), log[0].ClippedAt);
+    }
+
+    [TestMethod]
+    public async Task CouponAlreadyLogged_Clip_StaysOneLine()
+    {
+        var preparation = await PrepareThree();
+        ClipLogStore.Append(_folder.Files.ClipLog, ClipLogStore.EntryFor(Dairy("1", 3), DateTimeOffset.UnixEpoch, "manual"));
+
+        await _workflow.ClipAsync(preparation);
+
+        var log = ClipLogStore.Load(_folder.Files.ClipLog);
+        Assert.AreEqual(1, log.Count(e => e.CouponId == "1"));
+        Assert.AreEqual("manual", log.Single(e => e.CouponId == "1").Source);
+    }
+
+    [TestMethod]
+    public async Task AuthExpiresMidRun_Clip_StillLogsEarlierClips()
+    {
+        var preparation = await PrepareThree();
+        _account.ClipErrors["2"] = new MeijerAuthException("expired");
+
+        await Assert.ThrowsExactlyAsync<MeijerAuthException>(() => _workflow.ClipAsync(preparation));
+
+        CollectionAssert.AreEqual(new[] { "1" }, ClipLogStore.Load(_folder.Files.ClipLog).Select(e => e.CouponId).ToArray());
     }
 
     /// <summary>Three matching Coupons, planned in id order (values 3, 2, 1).</summary>

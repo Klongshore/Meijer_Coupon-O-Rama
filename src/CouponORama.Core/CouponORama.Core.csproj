@@ -10,4 +10,8 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="CouponORama.Tests" />
+  </ItemGroup>
+
 </Project>

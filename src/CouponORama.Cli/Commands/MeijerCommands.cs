@@ -88,7 +88,7 @@ public static class MeijerCommands
         });
     }
 
-    /// <summary>Runs <c>clip &lt;id&gt;</c> (or <c>unclip &lt;id&gt;</c> when <paramref name="clip"/> is false).</summary>
+    /// <summary>"33 minutes", "1 minute" or "45 seconds": the estimate rounded up for display.</summary>
     private static string FormatEstimate(TimeSpan total)
     {
         if (total < TimeSpan.FromMinutes(1))
@@ -97,6 +97,7 @@ public static class MeijerCommands
         return minutes == 1 ? "1 minute" : $"{minutes} minutes";
     }
 
+    /// <summary>Runs <c>clip &lt;id&gt;</c> (or <c>unclip &lt;id&gt;</c> when <paramref name="clip"/> is false).</summary>
     public static Task<int> ClipAsync(string dataPath, string sessionPath, string couponId, bool clip) =>
         WithClientAsync(sessionPath, async client =>
         {

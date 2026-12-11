@@ -34,13 +34,17 @@ public sealed class SyncRunner(ICouponSource source, ClipPacing pacing, SyncEnvi
     {
         var outcomes = new List<ClipOutcome>();
         var refusalsInARow = 0;
+        var stretchStart = env.Time.GetUtcNow();
         foreach (var planned in plan.ToClip)
         {
             if (outcomes.Count > 0)
             {
-                var wait = new ClipWait(WaitKind.Pause, pacing.Pause(env.Random()));
+                var wait = env.Time.GetUtcNow() - stretchStart >= pacing.ClipTimeBeforeBreak
+                    ? new ClipWait(WaitKind.Break, pacing.Break)
+                    : new ClipWait(WaitKind.Pause, pacing.Pause(env.Random()));
                 onWait?.Invoke(wait);
                 await env.Delay(wait.Length, ct);
+                if (wait.Kind == WaitKind.Break) stretchStart = env.Time.GetUtcNow();
             }
             var result = await TryClipAsync(planned.Coupon.Id, ct);
             var outcome = new ClipOutcome(planned, result);

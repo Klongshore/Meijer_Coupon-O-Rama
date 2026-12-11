@@ -42,6 +42,9 @@ dotnet run --project src/CouponORama.Cli -- help
    Clip budget (see [Settings](#settings)); the Preview says how many matches were left out.
    Meijer limits how many Coupons can be clipped at once (the Clip limit); when it starts
    refusing, the Sync stops and says how many were not clipped.
+   Before clipping, the Sync prints a rough estimate (a full Sync of 105 Coupons takes about
+   33 minutes), and it takes a 7-minute break after every 17 minutes of clipping, then carries on (both are
+   settings; see [Settings](#settings)).
 
 Coupons are cached in `~/.coupon-o-rama/coupons.json`; override with `--data <file>` or the
 `COUPON_O_RAMA_DATA` environment variable. The mPerks account is the source of truth: each Sync
@@ -123,8 +126,8 @@ leave out keeps its default.
 | `clipBudget` | 105 | The most Coupons your mPerks account may have clipped at once, kept below Meijer's Clip limit. Must be at least 1. |
 | `minPauseSeconds` | 3 | Shortest pause between clips, in seconds. Each pause is a random length between this and `maxPauseSeconds`, and the console prints `Waiting 14 s…` before it. |
 | `maxPauseSeconds` | 27 | Longest pause between clips, in seconds; not less than `minPauseSeconds`. |
-| `clipMinutesBeforeBreak` | 17 | Minutes of clipping before a break; more than 0. Not used yet. |
-| `breakMinutes` | 7 | Length of a break. Not used yet. |
+| `clipMinutesBeforeBreak` | 17 | Minutes of clipping (pauses included) before the Sync takes a break; more than 0. |
+| `breakMinutes` | 7 | Length of a break, in minutes. The console prints `Break: 7:00, clipping resumes after…` when one starts. |
 
 The Clip budget counts **every** Coupon clipped on the account, not just new clips per Sync;
 only expired Coupons are left out of the count. A Sync clips only the best-ranked matches that fit, and the Preview says how

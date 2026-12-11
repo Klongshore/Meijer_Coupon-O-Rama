@@ -1,0 +1,132 @@
+using CouponORama.Core.Meijer;
+using CouponORama.Core.Models;
+using CouponORama.Core.Storage;
+using CouponORama.Core.Sync;
+using Microsoft.Extensions.Time.Testing;
+
+namespace CouponORama.Tests.Sync;
+
+[TestClass]
+public class SyncWorkflowTests
+{
+    private readonly FakeMperksAccount _account = new();
+    private readonly TempDataFolder _folder = new();
+    private readonly List<TimeSpan> _delays = [];
+    private readonly SyncWorkflow _workflow;
+
+    public SyncWorkflowTests()
+    {
+        var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 11, 9, 0, 0, TimeSpan.Zero));
+        time.SetLocalTimeZone(TimeZoneInfo.Utc);
+        var env = new SyncEnvironment(time, () => 0.5, (span, _) => { _delays.Add(span); time.Advance(span); return Task.CompletedTask; });
+        _workflow = new SyncWorkflow(_account, _folder.Files, env);
+    }
+
+    [TestCleanup]
+    public void Cleanup() => _folder.Dispose();
+
+    private static Coupon Dairy(string id, decimal value, bool clipped = false, string expires = "2026-12-31") => new()
+    {
+        Id = id,
+        Title = $"${value:0.00} off 1",
+        Description = $"Dairy product {id}",
+        Departments = ["Dairy"],
+        DiscountType = DiscountType.AmountOff,
+        Value = value,
+        Clipped = clipped,
+        ExpiresOn = DateOnly.Parse(expires),
+    };
+
+    private void GivenDairyRules() => _folder.WriteRules("""{ "departments": ["Dairy"] }""");
+
+    private IReadOnlyList<Coupon> Cached() => JsonStore.LoadCoupons(_folder.Files.Coupons);
+
+    [TestMethod]
+    public async Task NoRulesFile_Prepare_ThrowsBeforeCallingAccount()
+    {
+        var ex = await Assert.ThrowsExactlyAsync<ClipRulesMissingException>(() => _workflow.PrepareAsync());
+
+        Assert.AreEqual(_folder.Files.Rules, ex.Path);
+        Assert.IsEmpty(_account.Calls);
+    }
+
+    [TestMethod]
+    public async Task OldCache_Prepare_ReplacesCacheWithFetchedCoupons()
+    {
+        GivenDairyRules();
+        JsonStore.SaveCoupons(_folder.Files.Coupons, [Dairy("old", 1)]);
+        _account.Coupons.AddRange([Dairy("1", 1), Dairy("2", 2)]);
+
+        await _workflow.PrepareAsync();
+
+        CollectionAssert.AreEquivalent(new[] { "1", "2" }, Cached().Select(c => c.Id).ToArray());
+    }
+
+    [TestMethod]
+    public async Task ThreeMatchingCoupons_Prepare_PlansAllBestValueFirst()
+    {
+        GivenDairyRules();
+        _account.Coupons.AddRange([Dairy("1", 1), Dairy("2", 3), Dairy("3", 2)]);
+
+        var preparation = await _workflow.PrepareAsync();
+
+        CollectionAssert.AreEqual(new[] { "2", "3", "1" }, preparation.Plan.ToClip.Select(p => p.Coupon.Id).ToArray());
+    }
+
+    [TestMethod]
+    public async Task CouponExpiredYesterday_Prepare_IsNotPlanned()
+    {
+        GivenDairyRules();
+        _account.Coupons.AddRange([Dairy("1", 1), Dairy("2", 2, expires: "2026-12-10")]);
+
+        var preparation = await _workflow.PrepareAsync();
+
+        CollectionAssert.AreEqual(new[] { "1" }, preparation.Plan.ToClip.Select(p => p.Coupon.Id).ToArray());
+    }
+
+    [TestMethod]
+    public async Task SecondCouponRefused_Clip_RaisesEventsInOrderAndSavesOnlyClippedOnes()
+    {
+        var preparation = await PrepareThree();
+        _account.ClipResults["2"] = new ClipResult(false, 7, "Not available");
+        var events = new List<SyncEvent>();
+
+        await _workflow.ClipAsync(preparation, events.Add);
+
+        Assert.HasCount(3, events);
+        Assert.AreEqual("1", ((CouponClipped)events[0]).Coupon.Id);
+        Assert.AreEqual("2", ((ClipRefused)events[1]).Coupon.Id);
+        Assert.AreEqual("3", ((CouponClipped)events[2]).Coupon.Id);
+        CollectionAssert.AreEquivalent(new[] { "1", "3" }, Cached().Where(c => c.Clipped).Select(c => c.Id).ToArray());
+        Assert.IsFalse(Cached().Single(c => c.Id == "2").Clipped);
+    }
+
+    [TestMethod]
+    public async Task AuthExpiresMidRun_Clip_PropagatesAndStillSavesEarlierClips()
+    {
+        var preparation = await PrepareThree();
+        _account.ClipErrors["2"] = new MeijerAuthException("expired");
+
+        await Assert.ThrowsExactlyAsync<MeijerAuthException>(() => _workflow.ClipAsync(preparation));
+
+        CollectionAssert.AreEqual(new[] { "1" }, Cached().Where(c => c.Clipped).Select(c => c.Id).ToArray());
+    }
+
+    [TestMethod]
+    public async Task ThreePlanned_Clip_WaitsBetweenClips()
+    {
+        var preparation = await PrepareThree();
+
+        await _workflow.ClipAsync(preparation);
+
+        CollectionAssert.AreEqual(new[] { TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(1.5) }, _delays);
+    }
+
+    /// <summary>Three matching Coupons, planned in id order (values 3, 2, 1).</summary>
+    private async Task<SyncPreparation> PrepareThree()
+    {
+        GivenDairyRules();
+        _account.Coupons.AddRange([Dairy("1", 3), Dairy("2", 2), Dairy("3", 1)]);
+        return await _workflow.PrepareAsync();
+    }
+}

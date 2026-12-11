@@ -3,6 +3,7 @@ using CouponORama.Core.Models;
 using CouponORama.Core.Rules;
 using CouponORama.Core.Services;
 using CouponORama.Core.Storage;
+using CouponORama.Core.Sync;
 
 namespace CouponORama.Cli.Commands;
 
@@ -14,24 +15,24 @@ public static class MeijerCommands
     {
         return await WithClientAsync(sessionPath, async client =>
         {
-            var rulesPath = ClipRulesStore.DefaultPathFor(dataPath);
-            var rules = ClipRulesStore.Load(rulesPath);
-            if (rules is null)
+            var workflow = new SyncWorkflow(new AnnouncingAccount(client), new DataFiles(dataPath), SyncEnvironment.Real);
+
+            SyncPreparation preparation;
+            try
+            {
+                preparation = await workflow.PrepareAsync();
+            }
+            catch (ClipRulesMissingException ex)
             {
                 Console.Error.WriteLine($$"""
-                    No clip rules found at {{rulesPath}}.
+                    No clip rules found at {{ex.Path}}.
                     Create it, for example:
                     { "departments": ["Dairy"], "allowKeywords": ["tide"], "blockKeywords": ["baby"] }
                     """);
                 return 1;
             }
 
-            Console.WriteLine("Fetching coupons from your mPerks account…");
-            var coupons = await client.GetCouponsAsync();
-            var wallet = new CouponWallet(coupons);
-            Save(dataPath, wallet);
-
-            var plan = ClipPlanner.Plan(coupons, rules, today);
+            var plan = preparation.Plan;
             PrintPreview(plan);
             if (plan.ToClip.Count == 0)
             {
@@ -53,30 +54,21 @@ public static class MeijerCommands
                     return 0;
             }
 
-            ClipRunResult result;
-            try
+            var result = await workflow.ClipAsync(preparation, e =>
             {
-                result = await new SyncRunner(client).ClipAsync(plan, outcome =>
+                switch (e)
                 {
-                    var coupon = outcome.Planned.Coupon;
-                    if (outcome.Result.Success)
-                    {
-                        wallet.Clip(coupon.Id);
-                        Console.WriteLine($"✓ {CliText.Truncate(coupon.Title, ProgressTitleWidth)}");
-                    }
-                    else
-                    {
-                        Console.WriteLine($"✗ {CliText.Truncate(coupon.Title, ProgressTitleWidth)}: {outcome.Result.Message} (code {outcome.Result.Code})");
-                    }
-                });
-            }
-            finally
-            {
-                Save(dataPath, wallet);
-            }
+                    case CouponClipped clipped:
+                        Console.WriteLine($"✓ {CliText.Truncate(clipped.Coupon.Title, ProgressTitleWidth)}");
+                        break;
+                    case ClipRefused refused:
+                        Console.WriteLine($"✗ {CliText.Truncate(refused.Coupon.Title, ProgressTitleWidth)}: {refused.Result.Message} (code {refused.Result.Code})");
+                        break;
+                }
+            });
 
-            var clipped = result.Outcomes.Count(o => o.Result.Success);
-            Console.WriteLine($"Clipped {clipped} of {plan.ToClip.Count}.");
+            var clippedCount = result.Outcomes.Count(o => o.Result.Success);
+            Console.WriteLine($"Clipped {clippedCount} of {plan.ToClip.Count}.");
             if (result.StoppedAtLimit)
                 Console.WriteLine(
                     $"Stopped: Meijer refused further clips (probably the Clip limit). {result.NotAttempted} coupons were not clipped.");
@@ -128,6 +120,19 @@ public static class MeijerCommands
             Console.Error.WriteLine($"Error: {ex.Message}");
             return 1;
         }
+    }
+
+    /// <summary>Prints the fetch message just before the Coupons are fetched, so it never appears when the Clip rules are missing.</summary>
+    private sealed class AnnouncingAccount(IMperksAccount inner) : IMperksAccount
+    {
+        public Task<IReadOnlyList<Coupon>> GetCouponsAsync(CancellationToken ct = default)
+        {
+            Console.WriteLine("Fetching coupons from your mPerks account…");
+            return inner.GetCouponsAsync(ct);
+        }
+
+        public Task<ClipResult> ClipAsync(string couponId, CancellationToken ct = default) => inner.ClipAsync(couponId, ct);
+        public Task<ClipResult> UnclipAsync(string couponId, CancellationToken ct = default) => inner.UnclipAsync(couponId, ct);
     }
 
     private static void Save(string dataPath, CouponWallet wallet) => JsonStore.SaveCoupons(dataPath, wallet.All);

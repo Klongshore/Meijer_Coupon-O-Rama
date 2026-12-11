@@ -12,6 +12,9 @@ public interface ICouponSource
     Task<ClipResult> UnclipAsync(string couponId, CancellationToken ct = default);
 }
 
+/// <summary>The owner's mPerks account. Later tickets add Past purchases and Receipts.</summary>
+public interface IMperksAccount : ICouponSource { }
+
 public sealed record ClipOutcome(PlannedClip Planned, ClipResult Result);
 
 public sealed record ClipRunResult(

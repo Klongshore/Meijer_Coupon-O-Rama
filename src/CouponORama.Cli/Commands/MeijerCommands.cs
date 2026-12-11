@@ -15,9 +15,8 @@ public static class MeijerCommands
     {
         return await WithClientAsync(sessionPath, async client =>
         {
-            var workflow = new SyncWorkflow(client, new DataFiles(dataPath), SyncEnvironment.Real);
+            var workflow = new SyncWorkflow(new AnnouncingAccount(client), new DataFiles(dataPath), SyncEnvironment.Real);
 
-            Console.WriteLine("Fetching coupons from your mPerks account…");
             SyncPreparation preparation;
             try
             {
@@ -121,6 +120,19 @@ public static class MeijerCommands
             Console.Error.WriteLine($"Error: {ex.Message}");
             return 1;
         }
+    }
+
+    /// <summary>Prints the fetch message just before the Coupons are fetched, so it never appears when the Clip rules are missing.</summary>
+    private sealed class AnnouncingAccount(IMperksAccount inner) : IMperksAccount
+    {
+        public Task<IReadOnlyList<Coupon>> GetCouponsAsync(CancellationToken ct = default)
+        {
+            Console.WriteLine("Fetching coupons from your mPerks account…");
+            return inner.GetCouponsAsync(ct);
+        }
+
+        public Task<ClipResult> ClipAsync(string couponId, CancellationToken ct = default) => inner.ClipAsync(couponId, ct);
+        public Task<ClipResult> UnclipAsync(string couponId, CancellationToken ct = default) => inner.UnclipAsync(couponId, ct);
     }
 
     private static void Save(string dataPath, CouponWallet wallet) => JsonStore.SaveCoupons(dataPath, wallet.All);

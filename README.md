@@ -126,8 +126,8 @@ leave out keeps its default.
 | `clipMinutesBeforeBreak` | 17 | Minutes of clipping before a break; more than 0. Not used yet. |
 | `breakMinutes` | 7 | Length of a break. Not used yet. |
 
-The Clip budget counts **every** Coupon clipped on the account (unexpired ones), not just new
-clips per Sync. A Sync clips only the best-ranked matches that fit, and the Preview says how
+The Clip budget counts **every** Coupon clipped on the account, not just new clips per Sync;
+only expired Coupons are left out of the count. A Sync clips only the best-ranked matches that fit, and the Preview says how
 many were left out. `clip <id>` ignores the budget.
 
 ## How it talks to Meijer

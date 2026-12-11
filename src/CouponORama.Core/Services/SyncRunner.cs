@@ -1,6 +1,7 @@
 using CouponORama.Core.Meijer;
 using CouponORama.Core.Models;
 using CouponORama.Core.Rules;
+using CouponORama.Core.Sync;
 
 namespace CouponORama.Core.Services;
 
@@ -22,24 +23,25 @@ public sealed record ClipRunResult(
     int NotAttempted,          // planned Coupons never tried because we stopped early
     bool StoppedAtLimit);
 
-public sealed class SyncRunner(ICouponSource source, Func<TimeSpan, CancellationToken, Task>? delay = null)
+public sealed class SyncRunner(ICouponSource source, ClipPacing pacing, SyncEnvironment env)
 {
-    public static readonly TimeSpan DelayBetweenClips = TimeSpan.FromSeconds(1.5);
-
     /// <summary>This many refusals in a row are taken to mean the Clip limit was reached.</summary>
     private const int RefusalsInARowForLimit = 3;
 
-    private readonly Func<TimeSpan, CancellationToken, Task> _delay = delay ?? Task.Delay;
-
     /// <summary>Clips the plan's Coupons in order, best first.</summary>
-    public async Task<ClipRunResult> ClipAsync(ClipPlan plan, Action<ClipOutcome>? onEach = null, CancellationToken ct = default)
+    public async Task<ClipRunResult> ClipAsync(ClipPlan plan, Action<ClipOutcome>? onEach = null,
+        CancellationToken ct = default, Action<ClipWait>? onWait = null)
     {
         var outcomes = new List<ClipOutcome>();
         var refusalsInARow = 0;
         foreach (var planned in plan.ToClip)
         {
             if (outcomes.Count > 0)
-                await _delay(DelayBetweenClips, ct);
+            {
+                var wait = new ClipWait(WaitKind.Pause, pacing.Pause(env.Random()));
+                onWait?.Invoke(wait);
+                await env.Delay(wait.Length, ct);
+            }
             var result = await TryClipAsync(planned.Coupon.Id, ct);
             var outcome = new ClipOutcome(planned, result);
             outcomes.Add(outcome);

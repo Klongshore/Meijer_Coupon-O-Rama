@@ -121,8 +121,8 @@ leave out keeps its default.
 | Setting | Default | Meaning |
 |---|---|---|
 | `clipBudget` | 105 | The most Coupons your mPerks account may have clipped at once, kept below Meijer's Clip limit. Must be at least 1. |
-| `minPauseSeconds` | 3 | Shortest pause between clips. Not used yet. |
-| `maxPauseSeconds` | 27 | Longest pause between clips; not less than `minPauseSeconds`. Not used yet. |
+| `minPauseSeconds` | 3 | Shortest pause between clips, in seconds. Each pause is a random length between this and `maxPauseSeconds`, and the console prints `Waiting 14 s…` before it. |
+| `maxPauseSeconds` | 27 | Longest pause between clips, in seconds; not less than `minPauseSeconds`. |
 | `clipMinutesBeforeBreak` | 17 | Minutes of clipping before a break; more than 0. Not used yet. |
 | `breakMinutes` | 7 | Length of a break. Not used yet. |
 

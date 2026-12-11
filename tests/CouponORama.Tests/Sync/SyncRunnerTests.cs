@@ -2,6 +2,7 @@ using CouponORama.Core.Meijer;
 using CouponORama.Core.Models;
 using CouponORama.Core.Rules;
 using CouponORama.Core.Services;
+using CouponORama.Core.Sync;
 using Moq;
 
 namespace CouponORama.Tests.Sync;
@@ -41,11 +42,18 @@ public class SyncRunnerTests
             });
     }
 
-    private SyncRunner Runner() => new(_source.Object, (span, _) =>
+    private static readonly ClipPacing OneSecond = new(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1), TimeSpan.FromHours(1), TimeSpan.Zero);
+
+    private SyncRunner Runner(ClipPacing? pacing = null, params double[] randoms)
     {
-        _delays.Add(span);
-        return Task.CompletedTask;
-    });
+        var next = 0;
+        var env = new SyncEnvironment(TimeProvider.System, () => randoms.Length == 0 ? 0 : randoms[next++], (span, _) =>
+        {
+            _delays.Add(span);
+            return Task.CompletedTask;
+        });
+        return new SyncRunner(_source.Object, pacing ?? OneSecond, env);
+    }
 
     [TestMethod]
     public async Task AllClipsSucceed_Clipped_EveryCouponClippedInOrder()
@@ -105,9 +113,43 @@ public class SyncRunnerTests
 
         await Runner().ClipAsync(Plan(4));
 
+        Assert.HasCount(3, _delays);
+    }
+
+    [TestMethod]
+    public async Task RandomNumbers0_1_Half_Clipped_WaitsMinMaxAndMiddle()
+    {
+        Respond(Ok, Ok, Ok, Ok);
+        var pacing = new ClipPacing(TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(27), TimeSpan.FromHours(1), TimeSpan.Zero);
+
+        await Runner(pacing, 0, 1, 0.5).ClipAsync(Plan(4));
+
         CollectionAssert.AreEqual(
-            new[] { TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(1.5) },
-            _delays);
+            new[] { TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(27), TimeSpan.FromSeconds(15) }, _delays);
+    }
+
+    [TestMethod]
+    public async Task OneClip_Clipped_DoesNotWait()
+    {
+        Respond(Ok);
+
+        await Runner().ClipAsync(Plan(1));
+
+        Assert.IsEmpty(_delays);
+    }
+
+    [TestMethod]
+    public async Task ThreeClips_Clipped_CallsOnWaitWithTheSameWaitGivenToDelay()
+    {
+        Respond(Ok, Ok, Ok);
+        var pacing = new ClipPacing(TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(27), TimeSpan.FromHours(1), TimeSpan.Zero);
+        var waits = new List<ClipWait>();
+
+        await Runner(pacing, 0, 1).ClipAsync(Plan(3), onWait: waits.Add);
+
+        CollectionAssert.AreEqual(
+            new[] { new ClipWait(WaitKind.Pause, TimeSpan.FromSeconds(3)), new ClipWait(WaitKind.Pause, TimeSpan.FromSeconds(27)) }, waits);
+        CollectionAssert.AreEqual(waits.Select(w => w.Length).ToArray(), _delays);
     }
 
     [TestMethod]

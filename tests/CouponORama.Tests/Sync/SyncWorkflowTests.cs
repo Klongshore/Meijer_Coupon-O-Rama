@@ -1,5 +1,6 @@
 using CouponORama.Core.Meijer;
 using CouponORama.Core.Models;
+using CouponORama.Core.Services;
 using CouponORama.Core.Storage;
 using CouponORama.Core.Sync;
 using Microsoft.Extensions.Time.Testing;
@@ -93,6 +94,7 @@ public class SyncWorkflowTests
 
         await _workflow.ClipAsync(preparation, events.Add);
 
+        events.RemoveAll(e => e is Waiting);
         Assert.HasCount(3, events);
         Assert.AreEqual("1", ((CouponClipped)events[0]).Coupon.Id);
         Assert.AreEqual("2", ((ClipRefused)events[1]).Coupon.Id);
@@ -113,13 +115,42 @@ public class SyncWorkflowTests
     }
 
     [TestMethod]
-    public async Task ThreePlanned_Clip_WaitsBetweenClips()
+    public async Task ThreePlanned_Clip_WaitsRandomPauseBetweenClips()
     {
         var preparation = await PrepareThree();
 
         await _workflow.ClipAsync(preparation);
 
-        CollectionAssert.AreEqual(new[] { TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(1.5) }, _delays);
+        CollectionAssert.AreEqual(new[] { TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15) }, _delays);
+    }
+
+    [TestMethod]
+    public async Task ThreePlanned_Clip_RaisesWaitingEventBetweenClips()
+    {
+        var preparation = await PrepareThree();
+        var events = new List<SyncEvent>();
+
+        await _workflow.ClipAsync(preparation, events.Add);
+
+        Assert.HasCount(5, events);
+        Assert.IsInstanceOfType<CouponClipped>(events[0]);
+        Assert.AreEqual(new Waiting(WaitKind.Pause, TimeSpan.FromSeconds(15)), events[1]);
+        Assert.IsInstanceOfType<CouponClipped>(events[2]);
+        Assert.AreEqual(new Waiting(WaitKind.Pause, TimeSpan.FromSeconds(15)), events[3]);
+        Assert.IsInstanceOfType<CouponClipped>(events[4]);
+    }
+
+    [TestMethod]
+    public async Task PauseSettings_Clip_UsesThem()
+    {
+        GivenDairyRules();
+        _folder.WriteSettings("""{ "minPauseSeconds": 1, "maxPauseSeconds": 1 }""");
+        _account.Coupons.AddRange([Dairy("1", 3), Dairy("2", 2), Dairy("3", 1)]);
+        var preparation = await _workflow.PrepareAsync();
+
+        await _workflow.ClipAsync(preparation);
+
+        CollectionAssert.AreEqual(new[] { TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1) }, _delays);
     }
 
     /// <summary>Three matching Coupons, planned in id order (values 3, 2, 1).</summary>

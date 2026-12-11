@@ -29,6 +29,7 @@ public sealed record SyncPreparation(
 public abstract record SyncEvent;
 public sealed record CouponClipped(Coupon Coupon) : SyncEvent;
 public sealed record ClipRefused(Coupon Coupon, ClipResult Result) : SyncEvent;
+public sealed record Waiting(WaitKind Kind, TimeSpan Length) : SyncEvent;
 
 /// <summary>Everything a Sync does except printing and asking.</summary>
 public sealed class SyncWorkflow(IMperksAccount account, DataFiles files, SyncEnvironment env)
@@ -48,7 +49,7 @@ public sealed class SyncWorkflow(IMperksAccount account, DataFiles files, SyncEn
         var wallet = new CouponWallet(preparation.Coupons);
         try
         {
-            return await new SyncRunner(account, env.Delay).ClipAsync(preparation.Plan, outcome =>
+            return await new SyncRunner(account, ClipPacing.From(preparation.Settings), env).ClipAsync(preparation.Plan, outcome =>
             {
                 var coupon = outcome.Planned.Coupon;
                 if (outcome.Result.Success)
@@ -60,7 +61,7 @@ public sealed class SyncWorkflow(IMperksAccount account, DataFiles files, SyncEn
                 {
                     onEvent?.Invoke(new ClipRefused(coupon, outcome.Result));
                 }
-            }, ct);
+            }, ct, wait => onEvent?.Invoke(new Waiting(wait.Kind, wait.Length)));
         }
         finally
         {

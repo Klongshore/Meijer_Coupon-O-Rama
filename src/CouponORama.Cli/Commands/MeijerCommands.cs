@@ -66,6 +66,9 @@ public static class MeijerCommands
                     case ClipRefused refused:
                         Console.WriteLine($"✗ {CliText.Truncate(refused.Coupon.Title, ProgressTitleWidth)}: {refused.Result.Message} (code {refused.Result.Code})");
                         break;
+                    case Waiting { Kind: WaitKind.Pause } waiting:
+                        Console.WriteLine($"Waiting {(int)Math.Round(waiting.Length.TotalSeconds)} s…");
+                        break;
                 }
             });
 

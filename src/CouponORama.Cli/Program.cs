@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using CouponORama.Cli.Commands;
 using CouponORama.Core.Meijer;
+using CouponORama.Core.Savings;
 using CouponORama.Core.Services;
 using CouponORama.Core.Storage;
 
@@ -40,6 +41,9 @@ try
             return await MeijerCommands.ClipAsync(dataPath, sessionPath, Require(rest, 0, "coupon id"), clip: true);
         case "unclip":
             return await MeijerCommands.ClipAsync(dataPath, sessionPath, Require(rest, 0, "coupon id"), clip: false);
+        case "savings":
+            Console.WriteLine(SavingsReport.Render(SavingsReport.Build(new DataFiles(dataPath), today)));
+            return 0;
         case "login":
             return await SessionCommands.LoginAsync(sessionPath);
         default:
@@ -68,6 +72,7 @@ static void PrintHelp() => Console.WriteLine("""
       search <term>            Find cached Coupons by title, description, or Department
       clip <id>                Clip a Coupon to your mPerks account
       unclip <id>              Unclip a Coupon from your mPerks account
+      savings                  Show Potential savings from the Clip log
       help                     Show this help
 
     Coupons are cached in ~/.coupon-o-rama/coupons.json unless --data or

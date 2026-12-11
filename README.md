@@ -30,6 +30,7 @@ dotnet run --project src/CouponORama.Cli -- help
   (`--clipped`: only clipped ones; `--all`: include expired ones). No network.
 - `search <term>`: find cached Coupons by title, description, or Department
 - `clip <id>` / `unclip <id>`: clip or unclip one Coupon on your mPerks account
+- `savings`: show Potential savings from the Clip log, this month and all time. No network, no sign-in.
 - `help`: show usage
 
 `sync`, `clip` and `unclip` talk to Meijer, so they need Windows and a saved sign-in.
@@ -159,6 +160,15 @@ or crashes has still logged what it clipped.
 
 A Coupon you clip by hand with `clip <id>` is logged too, with source `manual`, as long as it is in
 the local cache (run `sync` first if not). `unclip` never removes history.
+
+`savings` reports **Potential savings**: the dollar total of the dollar-off Coupons in the log,
+for this month and for all time. Percent-off Coupons are counted but not given a dollar value.
+
+```
+Potential savings
+  This month (December 2026)  $42.50 from 31 coupons (+4 percent-off)
+  All time                    $310.25 from 212 coupons (+29 percent-off)
+```
 
 ## How it talks to Meijer
 

@@ -8,11 +8,16 @@ public sealed record ClipPlan(
     IReadOnlyList<PlannedClip> ToClip,   // ranked, best first
     int Blocked,                         // eligible Coupons rejected by a block Keyword
     int AlreadyClipped,                  // Coupons already clipped on the mPerks account
-    int NotMatched);                     // eligible Coupons that matched no rule
+    int NotMatched,                      // eligible Coupons that matched no rule
+    int OverBudget = 0);                 // ranked matches left out to stay within the Clip budget
 
 public static class ClipPlanner
 {
-    public static ClipPlan Plan(IEnumerable<Coupon> coupons, ClipRules rules, DateOnly today)
+    /// <summary>Coupons currently clipped on the account; expired ones don't count against the Clip budget.</summary>
+    public static int ClippedOnAccount(IEnumerable<Coupon> coupons, DateOnly today) =>
+        coupons.Count(c => c.Clipped && !c.IsExpired(today));
+
+    public static ClipPlan Plan(IEnumerable<Coupon> coupons, ClipRules rules, DateOnly today, int clipBudget = int.MaxValue)
     {
         var matcher = new ClipRuleMatcher(rules);
         var toClip = new List<PlannedClip>();
@@ -43,6 +48,9 @@ public static class ClipPlanner
             .ThenBy(p => p.Coupon.ExpiresOn)
             .ThenBy(p => p.Coupon.Id, StringComparer.Ordinal)
             .ToList();
-        return new ClipPlan(ranked, blocked, alreadyClipped, notMatched);
+
+        var room = clipBudget == int.MaxValue ? int.MaxValue : Math.Max(0, clipBudget - ClippedOnAccount(coupons, today));
+        var toClipRanked = ranked.Take(room).ToList();
+        return new ClipPlan(toClipRanked, blocked, alreadyClipped, notMatched, ranked.Count - toClipRanked.Count);
     }
 }

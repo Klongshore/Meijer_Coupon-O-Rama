@@ -33,10 +33,12 @@ public static class MeijerCommands
             }
 
             var plan = preparation.Plan;
-            PrintPreview(plan);
+            PrintPreview(plan, preparation.Settings.ClipBudget);
             if (plan.ToClip.Count == 0)
             {
-                Console.WriteLine("Nothing to clip.");
+                Console.WriteLine(plan.OverBudget > 0
+                    ? $"Clip budget reached: {preparation.ClippedOnAccount} coupons already clipped (budget {preparation.Settings.ClipBudget})."
+                    : "Nothing to clip.");
                 return 0;
             }
 
@@ -142,7 +144,7 @@ public static class MeijerCommands
     // Preview column widths; a row comes to about 120 characters.
     private const int ValueWidth = 10, DepartmentWidth = 24, WhyWidth = 16, CouponWidth = 53;
 
-    private static void PrintPreview(ClipPlan plan)
+    private static void PrintPreview(ClipPlan plan, int clipBudget)
     {
         if (plan.ToClip.Count > 0)
         {
@@ -159,7 +161,8 @@ public static class MeijerCommands
         }
         Console.WriteLine(
             $"{plan.ToClip.Count} coupons match · {plan.Blocked} skipped (blocked) · " +
-            $"{plan.AlreadyClipped} already clipped · {plan.NotMatched} not matched");
+            $"{plan.AlreadyClipped} already clipped · {plan.NotMatched} not matched" +
+            (plan.OverBudget > 0 ? $" · {plan.OverBudget} over Clip budget ({clipBudget})" : ""));
     }
 
     private static string Cell(string text, int width) => CliText.Truncate(text, width).PadRight(width);

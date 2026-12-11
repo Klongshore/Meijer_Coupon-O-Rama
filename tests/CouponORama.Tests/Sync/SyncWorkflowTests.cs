@@ -129,4 +129,40 @@ public class SyncWorkflowTests
         _account.Coupons.AddRange([Dairy("1", 3), Dairy("2", 2), Dairy("3", 1)]);
         return await _workflow.PrepareAsync();
     }
+
+    [TestMethod]
+    public async Task NoSettingsFile_Prepare_UsesDefaultBudget()
+    {
+        GivenDairyRules();
+
+        var prep = await _workflow.PrepareAsync();
+
+        Assert.AreEqual(105, prep.Settings.ClipBudget);
+    }
+
+    [TestMethod]
+    public async Task BudgetSetting_Prepare_ClipsOnlyBestThatFit()
+    {
+        GivenDairyRules();
+        _folder.WriteSettings("""{ "clipBudget": 5 }""");
+        _account.Coupons.AddRange([Dairy("c1", 1, clipped: true), Dairy("c2", 1, clipped: true), Dairy("old", 1, clipped: true, expires: "2026-12-01")]);
+        for (var i = 1; i <= 10; i++) _account.Coupons.Add(Dairy($"m{i}", i));
+
+        var prep = await _workflow.PrepareAsync();
+
+        Assert.AreEqual(2, prep.ClippedOnAccount);
+        CollectionAssert.AreEqual(new[] { "m10", "m9", "m8" }, prep.Plan.ToClip.Select(p => p.Coupon.Id).ToArray());
+        Assert.AreEqual(7, prep.Plan.OverBudget);
+    }
+
+    [TestMethod]
+    public async Task InvalidBudget_Prepare_ThrowsFormatExceptionNamingSetting()
+    {
+        GivenDairyRules();
+        _folder.WriteSettings("""{ "clipBudget": 0 }""");
+
+        var ex = await Assert.ThrowsExactlyAsync<FormatException>(() => _workflow.PrepareAsync());
+
+        StringAssert.Contains(ex.Message, "clipBudget");
+    }
 }

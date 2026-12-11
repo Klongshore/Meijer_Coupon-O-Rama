@@ -56,6 +56,10 @@ public static class MeijerCommands
                     return 0;
             }
 
+            var estimate = ClipPacing.From(preparation.Settings).Estimate(plan.ToClip.Count);
+            if (estimate > TimeSpan.Zero)
+                Console.WriteLine($"About {FormatEstimate(estimate)} with pauses.");
+
             var result = await workflow.ClipAsync(preparation, e =>
             {
                 switch (e)
@@ -65,6 +69,9 @@ public static class MeijerCommands
                         break;
                     case ClipRefused refused:
                         Console.WriteLine($"✗ {CliText.Truncate(refused.Coupon.Title, ProgressTitleWidth)}: {refused.Result.Message} (code {refused.Result.Code})");
+                        break;
+                    case Waiting { Kind: WaitKind.Break } waiting:
+                        Console.WriteLine($"Break: {(int)waiting.Length.TotalMinutes}:{waiting.Length.Seconds:00}, clipping resumes after…");
                         break;
                     case Waiting { Kind: WaitKind.Pause } waiting:
                         Console.WriteLine($"Waiting {(int)Math.Round(waiting.Length.TotalSeconds)} s…");
@@ -82,6 +89,14 @@ public static class MeijerCommands
     }
 
     /// <summary>Runs <c>clip &lt;id&gt;</c> (or <c>unclip &lt;id&gt;</c> when <paramref name="clip"/> is false).</summary>
+    private static string FormatEstimate(TimeSpan total)
+    {
+        if (total < TimeSpan.FromMinutes(1))
+            return $"{(int)Math.Ceiling(total.TotalSeconds)} seconds";
+        var minutes = (int)Math.Ceiling(total.TotalMinutes);
+        return minutes == 1 ? "1 minute" : $"{minutes} minutes";
+    }
+
     public static Task<int> ClipAsync(string dataPath, string sessionPath, string couponId, bool clip) =>
         WithClientAsync(sessionPath, async client =>
         {

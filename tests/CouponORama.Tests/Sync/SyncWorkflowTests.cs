@@ -153,6 +153,21 @@ public class SyncWorkflowTests
         CollectionAssert.AreEqual(new[] { TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1) }, _delays);
     }
 
+    [TestMethod]
+    public async Task BreakSettings_Clip_TakesBreakAfterTheStretch()
+    {
+        GivenDairyRules();
+        _folder.WriteSettings("""{ "clipMinutesBeforeBreak": 1, "breakMinutes": 2, "minPauseSeconds": 30, "maxPauseSeconds": 30 }""");
+        _account.Coupons.AddRange([Dairy("1", 5), Dairy("2", 4), Dairy("3", 3), Dairy("4", 2), Dairy("5", 1)]);
+        var preparation = await _workflow.PrepareAsync();
+
+        await _workflow.ClipAsync(preparation);
+
+        CollectionAssert.AreEqual(
+            new[] { TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2), TimeSpan.FromSeconds(30) },
+            _delays);
+    }
+
     /// <summary>Three matching Coupons, planned in id order (values 3, 2, 1).</summary>
     private async Task<SyncPreparation> PrepareThree()
     {

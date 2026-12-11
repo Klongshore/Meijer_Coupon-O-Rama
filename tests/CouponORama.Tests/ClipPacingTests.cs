@@ -29,4 +29,22 @@ public class ClipPacingTests
         Assert.AreEqual(TimeSpan.FromMinutes(10), pacing.ClipTimeBeforeBreak);
         Assert.AreEqual(TimeSpan.FromMinutes(4), pacing.Break);
     }
+
+    [TestMethod]
+    public void DefaultSettings_Estimate_105CouponsIs33MinutesAndFewerThanTwoIsZero()
+    {
+        var pacing = ClipPacing.From(new ClipSettings());
+
+        Assert.AreEqual(TimeSpan.FromMinutes(33), pacing.Estimate(105));
+        Assert.AreEqual(TimeSpan.Zero, pacing.Estimate(1));
+        Assert.AreEqual(TimeSpan.Zero, pacing.Estimate(0));
+    }
+
+    [TestMethod]
+    public void ShortRun_Estimate_HasNoBreak()
+    {
+        var pacing = new ClipPacing(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5));
+
+        Assert.AreEqual(TimeSpan.FromSeconds(20), pacing.Estimate(3));
+    }
 }

@@ -16,6 +16,8 @@ public sealed class TempDataFolder : IDisposable
 
     public void WriteRules(string json) => File.WriteAllText(Files.Rules, json);
 
+    public void WriteSettings(string json) => File.WriteAllText(Files.Settings, json);
+
     public void Dispose()
     {
         if (Directory.Exists(_folder)) Directory.Delete(_folder, recursive: true);

@@ -38,9 +38,10 @@ dotnet run --project src/CouponORama.Cli -- help
 
 1. `login`, about once a week, when the Meijer commands say your sign-in has expired.
 2. Edit `rules.json` when your tastes change (see [Clip rules](#clip-rules)).
-3. `sync`: check the Preview, answer `y`, and the matching Coupons are clipped. Meijer limits
-   how many Coupons can be clipped at once (the Clip limit); when it starts refusing, the Sync
-   stops and says how many were not clipped.
+3. `sync`: check the Preview, answer `y`, and the matching Coupons are clipped, up to your
+   Clip budget (see [Settings](#settings)); the Preview says how many matches were left out.
+   Meijer limits how many Coupons can be clipped at once (the Clip limit); when it starts
+   refusing, the Sync stops and says how many were not clipped.
 
 Coupons are cached in `~/.coupon-o-rama/coupons.json`; override with `--data <file>` or the
 `COUPON_O_RAMA_DATA` environment variable. The mPerks account is the source of truth: each Sync
@@ -100,6 +101,34 @@ A Coupon is checked against its title and description, in this order:
 Keywords match whole words or phrases only, ignoring capitals (`tide` matches "Tide PODS" but
 not "Tidewater"). Anything else is not clipped. When more Coupons match than can be clipped,
 dollar-off Coupons go before percent-off, then higher value, then sooner expiry.
+
+## Settings
+
+`settings.json` is optional. It lives next to `rules.json` (by default
+`~/.coupon-o-rama/settings.json`); comments and trailing commas are allowed. Any setting you
+leave out keeps its default.
+
+```json
+{
+  "clipBudget": 105,
+  "minPauseSeconds": 3,
+  "maxPauseSeconds": 27,
+  "clipMinutesBeforeBreak": 17,
+  "breakMinutes": 7
+}
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `clipBudget` | 105 | The most Coupons your mPerks account may have clipped at once, kept below Meijer's Clip limit. Must be at least 1. |
+| `minPauseSeconds` | 3 | Shortest pause between clips. Not used yet. |
+| `maxPauseSeconds` | 27 | Longest pause between clips; not less than `minPauseSeconds`. Not used yet. |
+| `clipMinutesBeforeBreak` | 17 | Minutes of clipping before a break; more than 0. Not used yet. |
+| `breakMinutes` | 7 | Length of a break. Not used yet. |
+
+The Clip budget counts **every** Coupon clipped on the account (unexpired ones), not just new
+clips per Sync. A Sync clips only the best-ranked matches that fit, and the Preview says how
+many were left out. `clip <id>` ignores the budget.
 
 ## How it talks to Meijer
 

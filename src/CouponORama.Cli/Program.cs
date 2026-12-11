@@ -71,7 +71,7 @@ static void PrintHelp() => Console.WriteLine("""
       help                     Show this help
 
     Coupons are cached in ~/.coupon-o-rama/coupons.json unless --data or
-    COUPON_O_RAMA_DATA is set. Clip rules are read from rules.json and the Meijer
-    session (encrypted for your Windows account) from session.bin, both in the
-    same folder.
+    COUPON_O_RAMA_DATA is set. Clip rules are read from rules.json, optional
+    settings (such as the Clip budget) from settings.json, and the Meijer session
+    (encrypted for your Windows account) from session.bin, all in the same folder.
     """);

@@ -22,7 +22,9 @@ public sealed class ClipRulesMissingException(string path) : Exception($"No clip
 public sealed record SyncPreparation(
     IReadOnlyList<Coupon> Coupons,        // as fetched from the mPerks account
     ClipPlan Plan,
-    IReadOnlyList<string> Warnings);      // empty for now; later tickets add to it
+    IReadOnlyList<string> Warnings,       // empty for now; later tickets add to it
+    ClipSettings Settings,
+    int ClippedOnAccount);                // clipped, unexpired Coupons on the account (what the Clip budget counts)
 
 public abstract record SyncEvent;
 public sealed record CouponClipped(Coupon Coupon) : SyncEvent;
@@ -34,10 +36,11 @@ public sealed class SyncWorkflow(IMperksAccount account, DataFiles files, SyncEn
     public async Task<SyncPreparation> PrepareAsync(CancellationToken ct = default)
     {
         var rules = ClipRulesStore.Load(files.Rules) ?? throw new ClipRulesMissingException(files.Rules);
+        var settings = ClipSettingsStore.Load(files.Settings);
         var coupons = await account.GetCouponsAsync(ct);
         JsonStore.SaveCoupons(files.Coupons, coupons);
-        var plan = ClipPlanner.Plan(coupons, rules, env.Today);
-        return new SyncPreparation(coupons, plan, []);
+        var plan = ClipPlanner.Plan(coupons, rules, env.Today, settings.ClipBudget);
+        return new SyncPreparation(coupons, plan, [], settings, ClipPlanner.ClippedOnAccount(coupons, env.Today));
     }
 
     public async Task<ClipRunResult> ClipAsync(SyncPreparation preparation, Action<SyncEvent>? onEvent = null, CancellationToken ct = default)

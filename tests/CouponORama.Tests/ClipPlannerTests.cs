@@ -74,4 +74,47 @@ public class ClipPlannerTests
         Assert.AreEqual(0, plan.ToClip.Count);
         Assert.AreEqual(2, plan.NotMatched);
     }
+
+    [TestMethod]
+    public void BudgetWithSomeClipped_Planned_ClipsBestThatFitAndCountsRest()
+    {
+        var coupons = new List<Coupon> { Make("c1", clipped: true), Make("c2", clipped: true) };
+        for (var i = 1; i <= 10; i++) coupons.Add(Make($"m{i}", value: i));
+
+        var plan = ClipPlanner.Plan(coupons, DairyRules, Today, clipBudget: 5);
+
+        CollectionAssert.AreEqual(new[] { "m10", "m9", "m8" }, plan.ToClip.Select(p => p.Coupon.Id).ToArray());
+        Assert.AreEqual(7, plan.OverBudget);
+    }
+
+    [TestMethod]
+    public void ClippedExpiredCoupon_PlannedWithBudget_DoesNotCountAgainstBudget()
+    {
+        var coupons = new[] { Make("old", clipped: true, daysLeft: -1), Make("a", value: 2m), Make("b", value: 1m) };
+
+        var plan = ClipPlanner.Plan(coupons, DairyRules, Today, clipBudget: 2);
+
+        Assert.HasCount(2, plan.ToClip);
+        Assert.AreEqual(0, plan.OverBudget);
+    }
+
+    [TestMethod]
+    public void BudgetAlreadyFull_Planned_ClipsNothing()
+    {
+        var coupons = new[] { Make("c1", clipped: true), Make("c2", clipped: true), Make("c3", clipped: true), Make("a"), Make("b") };
+
+        var plan = ClipPlanner.Plan(coupons, DairyRules, Today, clipBudget: 2);
+
+        Assert.IsEmpty(plan.ToClip);
+        Assert.AreEqual(2, plan.OverBudget);
+    }
+
+    [TestMethod]
+    public void NoBudget_Planned_ClipsAllMatches()
+    {
+        var plan = ClipPlanner.Plan([Make("a"), Make("b"), Make("c", clipped: true)], DairyRules, Today);
+
+        Assert.HasCount(2, plan.ToClip);
+        Assert.AreEqual(0, plan.OverBudget);
+    }
 }

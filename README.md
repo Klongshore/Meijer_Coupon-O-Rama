@@ -45,6 +45,10 @@ dotnet run --project src/CouponORama.Cli -- help
    Before clipping, the Sync prints a rough estimate (a full Sync of 105 Coupons takes about
    33 minutes), and it takes a 7-minute break after every 17 minutes of clipping, then carries on (both are
    settings; see [Settings](#settings)).
+   Each wait shows a live countdown (`Next coupon in 14 s`, `Break: 6:42 left, clipping resumes after`)
+   that updates in place; when output is redirected it prints one line instead.
+   Press Ctrl+C to stop: the Sync finishes the Coupon being clipped, takes no more, ends any wait at once,
+   saves everything clipped so far and says how many were not clipped. A second Ctrl+C quits immediately.
 
 Coupons are cached in `~/.coupon-o-rama/coupons.json`; override with `--data <file>` or the
 `COUPON_O_RAMA_DATA` environment variable. The mPerks account is the source of truth: each Sync

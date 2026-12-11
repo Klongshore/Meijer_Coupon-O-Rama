@@ -21,7 +21,8 @@ public sealed record ClipOutcome(PlannedClip Planned, ClipResult Result);
 public sealed record ClipRunResult(
     IReadOnlyList<ClipOutcome> Outcomes,
     int NotAttempted,          // planned Coupons never tried because we stopped early
-    bool StoppedAtLimit);
+    bool StoppedAtLimit,
+    bool Stopped = false);    // the owner asked to stop and we did, after the Clip in flight
 
 public sealed class SyncRunner(ICouponSource source, ClipPacing pacing, SyncEnvironment env)
 {
@@ -35,18 +36,29 @@ public sealed class SyncRunner(ICouponSource source, ClipPacing pacing, SyncEnvi
         var outcomes = new List<ClipOutcome>();
         var refusalsInARow = 0;
         var stretchStart = env.Time.GetUtcNow();
+        ClipRunResult Stop() => new(outcomes, plan.ToClip.Count - outcomes.Count, StoppedAtLimit: false, Stopped: true);
+
         foreach (var planned in plan.ToClip)
         {
+            if (ct.IsCancellationRequested) return Stop();
             if (outcomes.Count > 0)
             {
                 var wait = env.Time.GetUtcNow() - stretchStart >= pacing.ClipTimeBeforeBreak
                     ? new ClipWait(WaitKind.Break, pacing.Break)
                     : new ClipWait(WaitKind.Pause, pacing.Pause(env.Random()));
                 onWait?.Invoke(wait);
-                await env.Delay(wait.Length, ct);
+                try
+                {
+                    await env.Delay(wait.Length, ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    return Stop();
+                }
+                if (ct.IsCancellationRequested) return Stop();
                 if (wait.Kind == WaitKind.Break) stretchStart = env.Time.GetUtcNow();
             }
-            var result = await TryClipAsync(planned.Coupon.Id, ct);
+            var result = await TryClipAsync(planned.Coupon.Id);
             var outcome = new ClipOutcome(planned, result);
             outcomes.Add(outcome);
             onEach?.Invoke(outcome);
@@ -54,17 +66,19 @@ public sealed class SyncRunner(ICouponSource source, ClipPacing pacing, SyncEnvi
             if (IsClipLimit(result) || refusalsInARow >= RefusalsInARowForLimit)
                 return new ClipRunResult(outcomes, plan.ToClip.Count - outcomes.Count, true);
         }
+        // (a cancel during the last Clip leaves nothing to skip, so the run counts as complete)
         return new ClipRunResult(outcomes, 0, false);
     }
 
-    /// <summary>A failure on one Coupon is a refusal (code -1), except an expired sign-in or cancellation.</summary>
-    private async Task<ClipResult> TryClipAsync(string couponId, CancellationToken ct)
+    /// <summary>A failure on one Coupon is a refusal (code -1), except an expired sign-in.
+    /// The request is never cancelled: a Clip already sent to Meijer always finishes.</summary>
+    private async Task<ClipResult> TryClipAsync(string couponId)
     {
         try
         {
-            return await source.ClipAsync(couponId, ct);
+            return await source.ClipAsync(couponId, CancellationToken.None);
         }
-        catch (Exception ex) when (ex is not MeijerAuthException && !(ex is OperationCanceledException && ct.IsCancellationRequested))
+        catch (Exception ex) when (ex is not MeijerAuthException)
         {
             return new ClipResult(false, -1, ex.Message);
         }

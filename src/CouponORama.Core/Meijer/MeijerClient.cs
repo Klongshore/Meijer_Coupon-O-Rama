@@ -12,7 +12,7 @@ namespace CouponORama.Core.Meijer;
 /// Talks to Meijer's website mPerks API (see docs/adr/0001-use-meijer-website-api.md).
 /// Not thread-safe: use one instance from one caller at a time.
 /// </summary>
-public sealed class MeijerClient(HttpClient http, MeijerSession session, TimeProvider? time = null) : ICouponSource
+public sealed class MeijerClient(HttpClient http, MeijerSession session, TimeProvider? time = null) : IMperksAccount
 {
     private const string TokenUrl = "https://www.meijer.com/api/auth/get-access-token";
     private const string ApiBase = "https://api.meijer.com/loyalty/mperks/";

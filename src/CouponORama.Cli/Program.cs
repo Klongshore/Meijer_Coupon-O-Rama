@@ -18,7 +18,7 @@ if (dataIndex >= 0 && dataIndex + 1 < argList.Count)
     argList.RemoveRange(dataIndex, 2);
 }
 
-var sessionPath = MeijerSessionStore.DefaultPathFor(dataPath);
+var sessionPath = new DataFiles(dataPath).Session;
 var today = DateOnly.FromDateTime(DateTime.Today);
 var wallet = new CouponWallet(JsonStore.LoadCoupons(dataPath));
 var command = argList.FirstOrDefault()?.ToLowerInvariant() ?? "help";

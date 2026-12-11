@@ -75,3 +75,7 @@ _Avoid_: History, audit trail
 **Potential savings**:
 The total dollar value of the dollar-off Coupons in the Clip log: what could have been saved had each been used. Percent-off Coupons are counted but have no dollar value.
 _Avoid_: Estimated savings, value clipped
+
+**Redeemed savings**:
+The mPerks savings Meijer actually gave on Receipts: what the owner really saved with clipped Coupons. Matching a Receipt's savings to a specific Coupon is only ever "probable", since a Receipt names the amount but not the Coupon.
+_Avoid_: Actual savings, used value

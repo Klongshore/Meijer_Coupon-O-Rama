@@ -11,5 +11,5 @@ Meijer publishes no API for mPerks. We call the same private endpoints the meije
 ## Consequences
 
 - The endpoints are undocumented and can change without notice; the request/response shapes were taken from the site's own JavaScript schemas, and a breaking change shows up as a failed Sync, not a silent wrong result.
-- Automated access may breach Meijer's terms, risking suspension of the mPerks account. To limit that: one account, run by the owner on demand (no unattended runs), a delay between clips, and never more clips than the Clip limit.
+- Automated access may breach Meijer's terms, risking suspension of the mPerks account. To limit that: one account, run by the owner on demand (no unattended runs), a random pause between clips (3 to 27 seconds by default) with a longer break after a stretch of clipping (7 minutes after every 17 by default), and never more clips than the owner's Clip budget, which is set below the Clip limit.
 - Sign-in needs Edge and stores a DPAPI-encrypted session, so the Meijer features are Windows-only.

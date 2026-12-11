@@ -37,13 +37,45 @@ A word or phrase in a Clip rule that marks a Coupon as wanted (allow) or unwante
 _Avoid_: Tag, term
 
 **Clip limit**:
-The most Coupons Meijer allows the mPerks account to have clipped at once. When more Coupons match than the limit allows, higher-value ones are clipped first.
+The most Coupons Meijer allows the mPerks account to have clipped at once. Meijer's hard maximum, learned only when Meijer refuses a Clip.
 _Avoid_: Cap, quota
 
+**Clip budget**:
+The owner's own ceiling on how many Coupons the mPerks account has clipped at once, set below the Clip limit. When more Coupons match than the budget allows, the highest-ranked are clipped first.
+_Avoid_: Max clips, target
+
 **Sync**:
-Fetching the current Coupons from the mPerks account and clipping those that match the Clip rules. A Sync only ever clips; it never unclips.
+Fetching the current Coupons from the mPerks account and clipping the highest-ranked Coupons that match the Clip rules or a Past purchase, up to the Clip budget. A Sync only ever clips; it never unclips.
 _Avoid_: Refresh, update, run
 
 **Preview**:
 The list of Coupons a Sync would clip, shown to the owner for confirmation before anything is clipped.
 _Avoid_: Dry run, plan
+
+### Purchases
+
+**Past purchase**:
+A product the owner has bought at Meijer, as listed on the mPerks account's Buy Again page. A Coupon for a Past purchase's brand is clipped unless a block Keyword rules it out, and ranks above every other Coupon.
+_Avoid_: Order history, favorite
+
+**Store brand**:
+Meijer's own product labels, such as Meijer, True Goodness, Purple Cow and Frederik's. A Store brand Coupon in a Department where the owner has a Past purchase ranks just below Coupons for Past purchase brands.
+_Avoid_: Private label, generic, house brand
+
+**Receipt**:
+Meijer's digital record of one shopping trip on the mPerks account, listing the items bought and any mPerks savings. Only Receipts from the last 45 days are read.
+_Avoid_: Transaction, order, trip
+
+### Savings
+
+**Clip log**:
+The running record of every Coupon the app has clipped, each Coupon counted once.
+_Avoid_: History, audit trail
+
+**Potential savings**:
+The total dollar value of the dollar-off Coupons in the Clip log: what could have been saved had each been used. Percent-off Coupons are counted but have no dollar value.
+_Avoid_: Estimated savings, value clipped
+
+**Redeemed savings**:
+The mPerks savings Meijer actually gave on Receipts: what the owner really saved with clipped Coupons. Matching a Receipt's savings to a specific Coupon is only ever "probable", since a Receipt names the amount but not the Coupon.
+_Avoid_: Actual savings, used value

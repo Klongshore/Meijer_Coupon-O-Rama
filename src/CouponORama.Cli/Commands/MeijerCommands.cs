@@ -15,7 +15,12 @@ public static class MeijerCommands
     {
         return await WithClientAsync(sessionPath, async client =>
         {
-            var workflow = new SyncWorkflow(new AnnouncingAccount(client), new DataFiles(dataPath), SyncEnvironment.Real);
+            // The latest wait announced by the workflow; the countdown reads it just before each delay.
+            var currentWait = WaitKind.Pause;
+            var interactive = !Console.IsOutputRedirected;
+            var env = new SyncEnvironment(TimeProvider.System, Random.Shared.NextDouble,
+                (span, token) => CountdownDelay(span, currentWait, interactive, token));
+            var workflow = new SyncWorkflow(new AnnouncingAccount(client), new DataFiles(dataPath), env);
 
             SyncPreparation preparation;
             try
@@ -57,36 +62,92 @@ public static class MeijerCommands
             }
 
             var estimate = ClipPacing.From(preparation.Settings).Estimate(plan.ToClip.Count);
-            if (estimate > TimeSpan.Zero)
-                Console.WriteLine($"About {FormatEstimate(estimate)} with pauses.");
+            Console.WriteLine(estimate > TimeSpan.Zero
+                ? $"About {FormatEstimate(estimate)} with pauses. Press Ctrl+C to stop."
+                : "Press Ctrl+C to stop.");
 
-            var result = await workflow.ClipAsync(preparation, e =>
+            using var cts = new CancellationTokenSource();
+            ConsoleCancelEventHandler handler = (_, e) =>
             {
-                switch (e)
+                if (cts.IsCancellationRequested) return;   // second press: let the process exit
+                e.Cancel = true;
+                cts.Cancel();
+                Console.WriteLine();
+                Console.WriteLine("Stopping after this coupon…");
+            };
+            Console.CancelKeyPress += handler;
+            ClipRunResult result;
+            try
+            {
+                result = await workflow.ClipAsync(preparation, e =>
                 {
-                    case CouponClipped clipped:
-                        Console.WriteLine($"✓ {CliText.Truncate(clipped.Coupon.Title, ProgressTitleWidth)}");
-                        break;
-                    case ClipRefused refused:
-                        Console.WriteLine($"✗ {CliText.Truncate(refused.Coupon.Title, ProgressTitleWidth)}: {refused.Result.Message} (code {refused.Result.Code})");
-                        break;
-                    case Waiting { Kind: WaitKind.Break } waiting:
-                        Console.WriteLine($"Break: {(int)waiting.Length.TotalMinutes}:{waiting.Length.Seconds:00}, clipping resumes after…");
-                        break;
-                    case Waiting { Kind: WaitKind.Pause } waiting:
-                        Console.WriteLine($"Waiting {(int)Math.Round(waiting.Length.TotalSeconds)} s…");
-                        break;
-                }
-            });
+                    switch (e)
+                    {
+                        case CouponClipped clipped:
+                            Console.WriteLine($"✓ {CliText.Truncate(clipped.Coupon.Title, ProgressTitleWidth)}");
+                            break;
+                        case ClipRefused refused:
+                            Console.WriteLine($"✗ {CliText.Truncate(refused.Coupon.Title, ProgressTitleWidth)}: {refused.Result.Message} (code {refused.Result.Code})");
+                            break;
+                        case Waiting waiting:
+                            currentWait = waiting.Kind;
+                            break;   // the countdown (or its one-line message) is printed by CountdownDelay
+                    }
+                }, cts.Token);
+            }
+            finally
+            {
+                Console.CancelKeyPress -= handler;
+            }
 
             var clippedCount = result.Outcomes.Count(o => o.Result.Success);
             Console.WriteLine($"Clipped {clippedCount} of {plan.ToClip.Count}.");
             if (result.StoppedAtLimit)
                 Console.WriteLine(
                     $"Stopped: Meijer refused further clips (probably the Clip limit). {result.NotAttempted} coupons were not clipped.");
+            if (result.Stopped)
+                Console.WriteLine($"Stopped by you. {result.NotAttempted} coupons were not clipped.");
             return 0;
         });
     }
+
+    /// <summary>
+    /// Waits <paramref name="span"/>. On a console it shows a live countdown that updates in place every
+    /// second; when output is redirected it prints one line instead. Throws <see cref="OperationCanceledException"/>
+    /// if <paramref name="ct"/> is cancelled.
+    /// </summary>
+    private static async Task CountdownDelay(TimeSpan span, WaitKind kind, bool interactive, CancellationToken ct)
+    {
+        if (!interactive)
+        {
+            Console.WriteLine(kind == WaitKind.Break
+                ? $"Break: {FormatClock(span)}, clipping resumes after…"
+                : $"Waiting {(int)Math.Round(span.TotalSeconds)} s…");
+            await Task.Delay(span, ct);
+            return;
+        }
+
+        var end = TimeProvider.System.GetUtcNow() + span;
+        try
+        {
+            while (true)
+            {
+                var left = end - TimeProvider.System.GetUtcNow();
+                if (left <= TimeSpan.Zero) break;
+                var shown = TimeSpan.FromSeconds(Math.Ceiling(left.TotalSeconds));
+                Console.Write(kind == WaitKind.Break
+                    ? $"\rBreak: {FormatClock(shown)} left, clipping resumes after   "
+                    : $"\rNext coupon in {(int)shown.TotalSeconds} s   ");
+                await Task.Delay(left < TimeSpan.FromSeconds(1) ? left : TimeSpan.FromSeconds(1), ct);
+            }
+        }
+        finally
+        {
+            Console.Write("\r" + new string(' ', 60) + "\r");
+        }
+    }
+
+    private static string FormatClock(TimeSpan span) => $"{(int)span.TotalMinutes}:{span.Seconds:00}";
 
     /// <summary>"33 minutes", "1 minute" or "45 seconds": the estimate rounded up for display.</summary>
     private static string FormatEstimate(TimeSpan total)

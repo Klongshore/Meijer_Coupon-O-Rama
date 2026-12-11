@@ -250,12 +250,70 @@ public class SyncRunnerTests
     }
 
     [TestMethod]
-    public async Task CancelledDuringClip_Clipped_CancellationPropagates()
+    public async Task CancelledInsideWaitBeforeSecondClip_Clipped_StopsWithoutThrowing()
+    {
+        Respond(Ok);
+        using var cts = new CancellationTokenSource();
+        var env = new SyncEnvironment(TimeProvider.System, () => 0, (_, token) =>
+        {
+            cts.Cancel();
+            return Task.FromCanceled(token);
+        });
+
+        var result = await new SyncRunner(_source.Object, OneSecond, env).ClipAsync(Plan(4), ct: cts.Token);
+
+        Assert.IsTrue(result.Stopped);
+        Assert.IsFalse(result.StoppedAtLimit);
+        Assert.HasCount(1, result.Outcomes);
+        Assert.AreEqual(3, result.NotAttempted);
+    }
+
+    [TestMethod]
+    public async Task CancelledDuringSecondClip_Clipped_RecordsItThenStops()
+    {
+        using var cts = new CancellationTokenSource();
+        var calls = 0;
+        _source.Setup(s => s.ClipAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns((string id, CancellationToken _) =>
+            {
+                _attempted.Add(id);
+                if (++calls == 2) cts.Cancel();
+                return Task.FromResult(Ok);
+            });
+
+        var result = await Runner().ClipAsync(Plan(5), ct: cts.Token);
+
+        Assert.IsTrue(result.Stopped);
+        CollectionAssert.AreEqual(new[] { "1", "2" }, _attempted);
+        Assert.HasCount(2, result.Outcomes);
+        Assert.AreEqual(3, result.NotAttempted);
+    }
+
+    [TestMethod]
+    public async Task AnyRun_Clipped_SendsClipWithNoneCancellationToken()
+    {
+        using var cts = new CancellationTokenSource();
+        var tokens = new List<CancellationToken>();
+        _source.Setup(s => s.ClipAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns((string _, CancellationToken token) => { tokens.Add(token); return Task.FromResult(Ok); });
+
+        await Runner().ClipAsync(Plan(2), ct: cts.Token);
+
+        Assert.HasCount(2, tokens);
+        Assert.IsTrue(tokens.All(t => t == CancellationToken.None));
+    }
+
+    [TestMethod]
+    public async Task AlreadyCancelled_Clipped_AttemptsNothing()
     {
         using var cts = new CancellationTokenSource();
         cts.Cancel();
-        Respond(new OperationCanceledException(cts.Token));
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() => Runner().ClipAsync(Plan(2), ct: cts.Token));
+        var result = await Runner().ClipAsync(Plan(3), ct: cts.Token);
+
+        Assert.IsTrue(result.Stopped);
+        Assert.IsEmpty(result.Outcomes);
+        Assert.AreEqual(3, result.NotAttempted);
+        Assert.IsEmpty(_attempted);
     }
 }

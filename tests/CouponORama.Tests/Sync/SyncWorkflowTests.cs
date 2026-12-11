@@ -168,6 +168,22 @@ public class SyncWorkflowTests
             _delays);
     }
 
+    [TestMethod]
+    public async Task CancelledAfterFirstClip_Clip_StopsAndSavesWhatWasClipped()
+    {
+        var preparation = await PrepareThree();
+        using var cts = new CancellationTokenSource();
+
+        var result = await _workflow.ClipAsync(preparation, e =>
+        {
+            if (e is CouponClipped) cts.Cancel();
+        }, cts.Token);
+
+        Assert.IsTrue(result.Stopped);
+        Assert.AreEqual(2, result.NotAttempted);
+        CollectionAssert.AreEqual(new[] { "1" }, Cached().Where(c => c.Clipped).Select(c => c.Id).ToArray());
+    }
+
     /// <summary>Three matching Coupons, planned in id order (values 3, 2, 1).</summary>
     private async Task<SyncPreparation> PrepareThree()
     {

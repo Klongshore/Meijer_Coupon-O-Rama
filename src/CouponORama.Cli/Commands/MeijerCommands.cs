@@ -212,8 +212,6 @@ public static class MeijerCommands
         public Task<ClipResult> UnclipAsync(string couponId, CancellationToken ct = default) => inner.UnclipAsync(couponId, ct);
     }
 
-    private static void Save(string dataPath, CouponWallet wallet) => JsonStore.SaveCoupons(dataPath, wallet.All);
-
     private const int ProgressTitleWidth = 80;
 
     // Preview column widths; a row comes to about 120 characters.

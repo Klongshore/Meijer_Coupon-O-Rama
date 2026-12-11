@@ -157,6 +157,9 @@ Each Coupon is counted once, even if it is later unclipped and clipped again. Th
 grows: rows are never rewritten or removed, and refused clips are not logged. A Sync that stops
 or crashes has still logged what it clipped.
 
+A Coupon you clip by hand with `clip <id>` is logged too, with source `manual`, as long as it is in
+the local cache (run `sync` first if not). `unclip` never removes history.
+
 ## How it talks to Meijer
 
 Meijer has no public mPerks API, so `MeijerClient` (in `src/CouponORama.Core/Meijer/`) calls the

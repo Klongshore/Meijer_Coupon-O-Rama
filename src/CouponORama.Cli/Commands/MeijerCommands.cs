@@ -162,21 +162,16 @@ public static class MeijerCommands
     public static Task<int> ClipAsync(string dataPath, string sessionPath, string couponId, bool clip) =>
         WithClientAsync(sessionPath, async client =>
         {
-            var result = clip ? await client.ClipAsync(couponId) : await client.UnclipAsync(couponId);
-            if (!result.Success)
+            var outcome = await ManualClip.RunAsync(client, new DataFiles(dataPath), TimeProvider.System, couponId, clip);
+            if (!outcome.Result.Success)
             {
-                Console.Error.WriteLine($"Error: Meijer refused: {result.Message} (code {result.Code})");
+                Console.Error.WriteLine($"Error: Meijer refused: {outcome.Result.Message} (code {outcome.Result.Code})");
                 return 1;
             }
 
-            var wallet = new CouponWallet(JsonStore.LoadCoupons(dataPath));
-            var title = couponId;
-            if (wallet.Find(couponId) is not null)
-            {
-                title = (clip ? wallet.Clip(couponId) : wallet.Unclip(couponId)).Title;
-                Save(dataPath, wallet);
-            }
-            Console.WriteLine($"{(clip ? "Clipped" : "Unclipped")}: {title}");
+            Console.WriteLine($"{(clip ? "Clipped" : "Unclipped")}: {outcome.Title}");
+            if (clip && !outcome.Cached)
+                Console.WriteLine("Not logged: coupon not in the cache; run sync first.");
             return 0;
         });
 

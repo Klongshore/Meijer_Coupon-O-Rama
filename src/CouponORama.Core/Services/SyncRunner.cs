@@ -22,7 +22,7 @@ public sealed record ClipRunResult(
     IReadOnlyList<ClipOutcome> Outcomes,
     int NotAttempted,          // planned Coupons never tried because we stopped early
     bool StoppedAtLimit,
-    bool Stopped = false);    // the owner asked to stop (Ctrl+C) and we did, after the Clip in flight
+    bool Stopped = false);    // the owner asked to stop and we did, after the Clip in flight
 
 public sealed class SyncRunner(ICouponSource source, ClipPacing pacing, SyncEnvironment env)
 {

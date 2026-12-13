@@ -15,6 +15,11 @@ namespace CouponORama.Core.Meijer;
 public sealed class MeijerClient(HttpClient http, MeijerSession session, TimeProvider? time = null) : IMperksAccount
 {
     private const string TokenUrl = "https://www.meijer.com/api/auth/get-access-token";
+    private const string BuyAgainUrl = "https://www.meijer.com/shopping/buy-again";
+    private const string GraphQlUrl = "https://digital.meijer.com/graphql";
+    private const int ProductsPerRequest = 20;
+    private const string ProductsQuery =
+        "query ProductsMultiUpc($upcs: [String!]!, $storeId: Int!) { productsMultiUpc(upcs: $upcs) { upc productName } }";
     private const string ApiBase = "https://api.meijer.com/loyalty/mperks/";
     private const string OffersPath = "api/offers";
     private const string ClipPath = "api/offers/Clip";
@@ -70,6 +75,140 @@ public sealed class MeijerClient(HttpClient http, MeijerSession session, TimePro
         }
 
         return items.Select(OfferMapper.ToCoupon).OfType<Coupon>().ToList();
+    }
+
+    /// <summary>
+    /// Reads the owner's Past purchases from the Buy Again page (read-only): the UPC list from the page, then
+    /// product names from GraphQL, 20 UPCs at a time. Never logs the page body (it holds the customer id).
+    /// </summary>
+    public async Task<IReadOnlyList<PastPurchase>> GetPastPurchasesAsync(CancellationToken ct = default)
+    {
+        var upcs = await GetBuyAgainUpcsAsync(ct);
+        var purchases = new List<PastPurchase>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var batch in upcs.Chunk(ProductsPerRequest))
+        {
+            var request = JsonSerializer.Serialize(new
+            {
+                operationName = "ProductsMultiUpc",
+                variables = new { upcs = batch, storeId = session.StoreId },
+                query = ProductsQuery,
+            });
+            var body = await PostGraphQlAsync(request, ct);
+            var response = Deserialize<ProductsResponse>(body, "graphql");
+            if (response.Errors is { Count: > 0 })
+                throw new MeijerApiException("Meijer GraphQL refused the product lookup.");
+
+            foreach (var product in response.Data?.ProductsMultiUpc ?? [])
+            {
+                var name = product.ProductName?.Trim();
+                var upc = product.Upc?.Trim();
+                if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(upc)) continue;
+                if (seen.Add(upc)) purchases.Add(new PastPurchase(name, upc));
+            }
+        }
+
+        return purchases;
+    }
+
+    private async Task<IReadOnlyList<string>> GetBuyAgainUpcsAsync(CancellationToken ct)
+    {
+        const string NotRecognised = "Buy Again page format not recognised.";
+        using var request = new HttpRequestMessage(HttpMethod.Get, BuyAgainUrl);
+        AddCommonHeaders(request);
+        request.Headers.TryAddWithoutValidation("rsc", "1");
+        AddWebsiteCookies(request);
+
+        using var response = await http.SendAsync(request, ct);
+        if (!response.IsSuccessStatusCode) throw new MeijerApiException(NotRecognised);
+        var body = await response.Content.ReadAsStringAsync(ct);
+
+        foreach (var line in body.Split('\n'))
+        {
+            var colon = line.IndexOf(':');
+            if (colon < 0) continue;
+            var payload = line[(colon + 1)..];
+            if (!payload.Contains("\"upcs\"", StringComparison.Ordinal)) continue;
+
+            JsonDocument doc;
+            try { doc = JsonDocument.Parse(payload); }
+            catch (JsonException) { continue; }
+
+            using (doc)
+            {
+                var upcs = FindBuyAgainUpcs(doc.RootElement);
+                if (upcs is not null) return upcs;
+            }
+        }
+        throw new MeijerApiException(NotRecognised);
+    }
+
+    /// <summary>Walks the JSON for the React Query entry keyed ["recommendationSource","buy-again",…,"upcs"].</summary>
+    private static List<string>? FindBuyAgainUpcs(JsonElement element)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                if (element.TryGetProperty("queryKey", out var key) && IsBuyAgainKey(key)
+                    && element.TryGetProperty("state", out var state) && state.ValueKind == JsonValueKind.Object
+                    && state.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object
+                    && data.TryGetProperty("upcs", out var upcs) && upcs.ValueKind == JsonValueKind.Array)
+                {
+                    return upcs.EnumerateArray()
+                        .Where(u => u.ValueKind == JsonValueKind.String)
+                        .Select(u => u.GetString()!.Trim())
+                        .Where(u => u.Length > 0)
+                        .Distinct(StringComparer.Ordinal)
+                        .ToList();
+                }
+                foreach (var property in element.EnumerateObject())
+                    if (FindBuyAgainUpcs(property.Value) is { } found) return found;
+                return null;
+            case JsonValueKind.Array:
+                foreach (var item in element.EnumerateArray())
+                    if (FindBuyAgainUpcs(item) is { } found) return found;
+                return null;
+            default:
+                return null;
+        }
+    }
+
+    private static bool IsBuyAgainKey(JsonElement key)
+    {
+        if (key.ValueKind != JsonValueKind.Array || key.GetArrayLength() < 3) return false;
+        var parts = key.EnumerateArray().Select(p => p.ValueKind == JsonValueKind.String ? p.GetString() : null).ToList();
+        return parts[0] == "recommendationSource" && parts[1] == "buy-again" && parts[^1] == "upcs";
+    }
+
+    /// <summary>POSTs to Meijer's GraphQL endpoint, retrying once with a fresh token after a 401.</summary>
+    private async Task<string> PostGraphQlAsync(string json, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var token = await GetAccessTokenAsync(ct);
+
+            using var request = new HttpRequestMessage(HttpMethod.Post, GraphQlUrl);
+            AddCommonHeaders(request);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            request.Headers.TryAddWithoutValidation("Accept", "application/graphql-response+json, application/json");
+            request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+
+            using var response = await http.SendAsync(request, ct);
+            var body = await response.Content.ReadAsStringAsync(ct);
+
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                _accessToken = null;
+                if (attempt == 1) continue;
+                throw new MeijerAuthException(ExpiredMessage);
+            }
+
+            if (!response.IsSuccessStatusCode)
+                throw new MeijerApiException($"Meijer API {(int)response.StatusCode} for graphql: {Truncate(body)}");
+
+            return body;
+        }
     }
 
     public Task<ClipResult> ClipAsync(string couponId, CancellationToken ct = default) =>
@@ -128,8 +267,7 @@ public sealed class MeijerClient(HttpClient http, MeijerSession session, TimePro
 
         using var request = new HttpRequestMessage(HttpMethod.Post, TokenUrl);
         AddCommonHeaders(request);
-        var cookies = string.Join("; ", session.Cookies.Where(IsWebsiteCookie).Select(c => $"{c.Name}={c.Value}"));
-        if (cookies.Length > 0) request.Headers.TryAddWithoutValidation("Cookie", cookies);
+        AddWebsiteCookies(request);
         request.Content = new StringContent("""{"providerId":"okta"}""", Encoding.UTF8, "application/json");
 
         using var response = await http.SendAsync(request, ct);
@@ -146,6 +284,12 @@ public sealed class MeijerClient(HttpClient http, MeijerSession session, TimePro
         _accessToken = token.AccessToken;
         _accessTokenExpiresAt = token.AccessTokenExpiresAt ?? _time.GetUtcNow();
         return _accessToken;
+    }
+
+    private void AddWebsiteCookies(HttpRequestMessage request)
+    {
+        var cookies = string.Join("; ", session.Cookies.Where(IsWebsiteCookie).Select(c => $"{c.Name}={c.Value}"));
+        if (cookies.Length > 0) request.Headers.TryAddWithoutValidation("Cookie", cookies);
     }
 
     private string SubscriptionKey()
@@ -195,6 +339,23 @@ public sealed class MeijerClient(HttpClient http, MeijerSession session, TimePro
         public List<OfferItem>? ListOfCoupons { get; init; }
         public int ResponseCode { get; init; }
         public string? ResponseMessage { get; init; }
+    }
+
+    private sealed record ProductsResponse
+    {
+        public ProductsData? Data { get; init; }
+        public List<JsonElement>? Errors { get; init; }
+    }
+
+    private sealed record ProductsData
+    {
+        public List<ProductItem>? ProductsMultiUpc { get; init; }
+    }
+
+    private sealed record ProductItem
+    {
+        public string? Upc { get; init; }
+        public string? ProductName { get; init; }
     }
 
     private sealed record ClipResponse

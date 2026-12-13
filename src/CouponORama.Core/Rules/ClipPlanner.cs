@@ -1,3 +1,4 @@
+using CouponORama.Core.Meijer;
 using CouponORama.Core.Models;
 
 namespace CouponORama.Core.Rules;
@@ -17,9 +18,10 @@ public static class ClipPlanner
     public static int ClippedOnAccount(IEnumerable<Coupon> coupons, DateOnly today) =>
         coupons.Count(c => c.Clipped && !c.IsExpired(today));
 
-    public static ClipPlan Plan(IEnumerable<Coupon> coupons, ClipRules rules, DateOnly today, int clipBudget = int.MaxValue)
+    public static ClipPlan Plan(IEnumerable<Coupon> coupons, ClipRules rules, DateOnly today, int clipBudget = int.MaxValue,
+        IReadOnlyList<PastPurchase>? pastPurchases = null)
     {
-        var matcher = new ClipRuleMatcher(rules);
+        var matcher = new ClipRuleMatcher(rules, pastPurchases);
         var toClip = new List<PlannedClip>();
         int blocked = 0, alreadyClipped = 0, notMatched = 0;
 
@@ -43,7 +45,8 @@ public static class ClipPlanner
         }
 
         var ranked = toClip
-            .OrderBy(p => p.Coupon.DiscountType == DiscountType.AmountOff ? 0 : 1)
+            .OrderBy(p => p.Match.Tier)
+            .ThenBy(p => p.Coupon.DiscountType == DiscountType.AmountOff ? 0 : 1)
             .ThenByDescending(p => p.Coupon.Value)
             .ThenBy(p => p.Coupon.ExpiresOn)
             .ThenBy(p => p.Coupon.Id, StringComparer.Ordinal)

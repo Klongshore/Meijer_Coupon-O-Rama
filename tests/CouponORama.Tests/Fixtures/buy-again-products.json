@@ -1,0 +1,10 @@
+{
+  "data": {
+    "productsMultiUpc": [
+      { "upc": "1110000001", "productName": "Sunbeam Giant White Bread, 22 oz." },
+      { "upc": "1110000002", "productName": "Reiter Dairy Milk 2%" },
+      { "upc": "1110000003", "productName": "meijer Heavy Whipping Cream" },
+      { "upc": "1110000004", "productName": "Chobani Greek Yogurt" }
+    ]
+  }
+}

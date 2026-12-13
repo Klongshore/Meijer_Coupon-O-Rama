@@ -23,9 +23,10 @@ public sealed class ClipRulesMissingException(string path) : Exception($"No clip
 public sealed record SyncPreparation(
     IReadOnlyList<Coupon> Coupons,        // as fetched from the mPerks account
     ClipPlan Plan,
-    IReadOnlyList<string> Warnings,       // empty for now; later tickets add to it
+    IReadOnlyList<string> Warnings,       // problems the Sync carried on past
     ClipSettings Settings,
-    int ClippedOnAccount);                // clipped, unexpired Coupons on the account (what the Clip budget counts)
+    int ClippedOnAccount,
+    IReadOnlyList<PastPurchase> PastPurchases);                // clipped, unexpired Coupons on the account (what the Clip budget counts)
 
 public abstract record SyncEvent;
 public sealed record CouponClipped(Coupon Coupon) : SyncEvent;
@@ -41,8 +42,22 @@ public sealed class SyncWorkflow(IMperksAccount account, DataFiles files, SyncEn
         var settings = ClipSettingsStore.Load(files.Settings);
         var coupons = await account.GetCouponsAsync(ct);
         JsonStore.SaveCoupons(files.Coupons, coupons);
-        var plan = ClipPlanner.Plan(coupons, rules, env.Today, settings.ClipBudget);
-        return new SyncPreparation(coupons, plan, [], settings, ClipPlanner.ClippedOnAccount(coupons, env.Today));
+
+        await env.Delay(ClipPacing.From(settings).Pause(env.Random()), ct);
+        var warnings = new List<string>();
+        IReadOnlyList<PastPurchase> pastPurchases;
+        try
+        {
+            pastPurchases = await account.GetPastPurchasesAsync(ct);
+        }
+        catch (Exception ex) when (ex is MeijerApiException or HttpRequestException)
+        {
+            warnings.Add($"Couldn't read your past purchases ({ex.Message}); ranking by Clip rules only.");
+            pastPurchases = [];
+        }
+
+        var plan = ClipPlanner.Plan(coupons, rules, env.Today, settings.ClipBudget, pastPurchases);
+        return new SyncPreparation(coupons, plan, warnings, settings, ClipPlanner.ClippedOnAccount(coupons, env.Today), pastPurchases);
     }
 
     public async Task<ClipRunResult> ClipAsync(SyncPreparation preparation, Action<SyncEvent>? onEvent = null, CancellationToken ct = default)

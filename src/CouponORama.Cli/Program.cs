@@ -67,7 +67,7 @@ static void PrintHelp() => Console.WriteLine("""
 
     Commands:
       login                    Sign in to Meijer in Microsoft Edge (Windows; about once a week)
-      sync [--yes]             Fetch Coupons from your mPerks account, Preview the ones your Clip rules match, then clip them
+      sync [--yes]             Fetch Coupons and your past purchases, Preview the ones to clip, then clip them
       list [--clipped|--all]   Show cached Coupons (--clipped: only clipped; --all: include expired). ✂ = clipped
       search <term>            Find cached Coupons by title, description, or Department
       clip <id>                Clip a Coupon to your mPerks account

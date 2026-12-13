@@ -37,6 +37,9 @@ public static class MeijerCommands
                 return 1;
             }
 
+            foreach (var warning in preparation.Warnings)
+                Console.WriteLine($"Warning: {warning}");
+
             var plan = preparation.Plan;
             PrintPreview(plan, preparation.Settings.ClipBudget);
             if (plan.ToClip.Count == 0)
@@ -208,6 +211,12 @@ public static class MeijerCommands
             return inner.GetCouponsAsync(ct);
         }
 
+        public Task<IReadOnlyList<PastPurchase>> GetPastPurchasesAsync(CancellationToken ct = default)
+        {
+            Console.WriteLine("Fetching your past purchases…");
+            return inner.GetPastPurchasesAsync(ct);
+        }
+
         public Task<ClipResult> ClipAsync(string couponId, CancellationToken ct = default) => inner.ClipAsync(couponId, ct);
         public Task<ClipResult> UnclipAsync(string couponId, CancellationToken ct = default) => inner.UnclipAsync(couponId, ct);
     }
@@ -215,19 +224,19 @@ public static class MeijerCommands
     private const int ProgressTitleWidth = 80;
 
     // Preview column widths; a row comes to about 120 characters.
-    private const int ValueWidth = 10, DepartmentWidth = 24, WhyWidth = 16, CouponWidth = 53;
+    private const int ValueWidth = 10, TierWidth = 4, DepartmentWidth = 24, WhyWidth = 16, CouponWidth = 53;
 
     private static void PrintPreview(ClipPlan plan, int clipBudget)
     {
         if (plan.ToClip.Count > 0)
         {
-            Console.WriteLine($"{"#",2}  {"Value",-ValueWidth}  {"Ends",-5}  {"Department",-DepartmentWidth}  {"Why",-WhyWidth}  Coupon");
+            Console.WriteLine($"{"#",2}  {"Value",-ValueWidth}  {"Ends",-5}  {"Tier",-TierWidth}  {"Department",-DepartmentWidth}  {"Why",-WhyWidth}  Coupon");
             var row = 0;
             foreach (var planned in plan.ToClip)
             {
                 var c = planned.Coupon;
                 Console.WriteLine(
-                    $"{++row,2}  {Cell(c.DescribeDiscount(), ValueWidth)}  {c.ExpiresOn:MM/dd}  " +
+                    $"{++row,2}  {Cell(c.DescribeDiscount(), ValueWidth)}  {c.ExpiresOn:MM/dd}  {planned.Match.Tier,-TierWidth}  " +
                     $"{Cell(SyncPreview.Department(planned), DepartmentWidth)}  {Cell(planned.Match.Reason, WhyWidth)}  " +
                     CliText.Truncate($"{c.Title} {c.Description}".Trim(), CouponWidth));
             }

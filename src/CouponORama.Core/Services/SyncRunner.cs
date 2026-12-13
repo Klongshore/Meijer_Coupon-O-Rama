@@ -14,7 +14,12 @@ public interface ICouponSource
 }
 
 /// <summary>The owner's mPerks account. Later tickets add Past purchases and Receipts.</summary>
-public interface IMperksAccount : ICouponSource { }
+public interface IPurchaseSource
+{
+    Task<IReadOnlyList<PastPurchase>> GetPastPurchasesAsync(CancellationToken ct = default);
+}
+
+public interface IMperksAccount : ICouponSource, IPurchaseSource { }
 
 public sealed record ClipOutcome(PlannedClip Planned, ClipResult Result);
 

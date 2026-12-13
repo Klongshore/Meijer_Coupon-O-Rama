@@ -141,6 +141,17 @@ public class SavingsReportTests
     }
 
     [TestMethod]
+    public void ProbablyUsed_ListsACouponOnce_EvenIfTwoReceiptsMatchIt()
+    {
+        using var folder = new TempDataFolder();
+        ClipLogStore.Append(folder.Files.ClipLog, Logged("a", "$1.00 off 1", "Bread"));
+        ReceiptLogStore.Append(folder.Files.Receipts, Receipt("r1", 12, 2, 1m, "a"));
+        ReceiptLogStore.Append(folder.Files.Receipts, Receipt("r2", 12, 9, 1m, "a"));
+
+        Assert.HasCount(1, SavingsReport.Build(folder.Files, Today).ProbablyUsedThisMonth);
+    }
+
+    [TestMethod]
     public void NoReceipts_RendersNoneYet_WithoutUseRate()
     {
         var one = new PotentialSavings(1m, 1, 0);

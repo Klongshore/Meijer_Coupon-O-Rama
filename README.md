@@ -206,9 +206,11 @@ Probably used this month (from receipts; not confirmed):
 ```
 
 **Redeemed savings** are exact: they are summed from the mPerks savings on your [Receipts](#receipts).
-The **use rate** is Redeemed ÷ Potential dollars (`–` when Potential is $0). "Probably used" lists up to
-10 Coupons guessed from this month's Receipts, newest first; it is never confirmed. Until a Receipt has
-been read, the output says `Redeemed savings (from receipts): none yet.`
+The **use rate** is Redeemed ÷ Potential dollars (`–` when Potential is $0). It is a rough gauge: Redeemed is
+grouped by Receipt date and includes percent-off savings, while Potential is grouped by clip date and counts
+dollar-off Coupons only. "Probably used" lists up to
+10 Coupons guessed from this month's Receipts, newest first; it is never confirmed. Once something has
+been clipped but no Receipt has been read, the output says `Redeemed savings (from receipts): none yet.`
 
 ### Receipts
 

@@ -46,6 +46,7 @@ public static class SavingsReport
         var probable = thisMonth
             .OrderByDescending(r => r.Date).ThenByDescending(r => r.ReceiptId, StringComparer.Ordinal)
             .SelectMany(r => r.ProbableCouponIds)
+            .Distinct(StringComparer.Ordinal)
             .Where(byId.ContainsKey)
             .Select(id => byId[id])
             .Take(MaxProbablyUsed)

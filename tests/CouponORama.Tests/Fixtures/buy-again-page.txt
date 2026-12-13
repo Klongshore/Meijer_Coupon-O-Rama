@@ -1,0 +1,4 @@
+0:["$@1",["fake-build-id",null]]
+1:{"unrelated":"no list here"}
+2:["$","div",null,{"children":"hello"}]
+a3:{"dehydratedState":{"mutations":[],"queries":[{"queryKey":["profile","customer-0000"],"state":{"data":{"name":"x"}}},{"queryKey":["recommendationSource","buy-again","customer-0000","store-000","upcs"],"state":{"data":{"upcs":["1110000001","1110000002","1110000003","1110000004"]}}}]}}

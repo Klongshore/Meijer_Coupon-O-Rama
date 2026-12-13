@@ -148,6 +148,7 @@ public class SyncWorkflowTests
         _folder.WriteSettings("""{ "minPauseSeconds": 1, "maxPauseSeconds": 1 }""");
         _account.Coupons.AddRange([Dairy("1", 3), Dairy("2", 2), Dairy("3", 1)]);
         var preparation = await _workflow.PrepareAsync();
+        _delays.Clear();
 
         await _workflow.ClipAsync(preparation);
 
@@ -161,6 +162,7 @@ public class SyncWorkflowTests
         _folder.WriteSettings("""{ "clipMinutesBeforeBreak": 1, "breakMinutes": 2, "minPauseSeconds": 30, "maxPauseSeconds": 30 }""");
         _account.Coupons.AddRange([Dairy("1", 5), Dairy("2", 4), Dairy("3", 3), Dairy("4", 2), Dairy("5", 1)]);
         var preparation = await _workflow.PrepareAsync();
+        _delays.Clear();
 
         await _workflow.ClipAsync(preparation);
 
@@ -196,7 +198,7 @@ public class SyncWorkflowTests
         var log = ClipLogStore.Load(_folder.Files.ClipLog);
         CollectionAssert.AreEqual(new[] { "1", "3" }, log.Select(e => e.CouponId).ToArray());
         Assert.IsTrue(log.All(e => e.Source == "sync"));
-        Assert.AreEqual(new DateTimeOffset(2026, 12, 11, 9, 0, 0, TimeSpan.Zero), log[0].ClippedAt);
+        Assert.AreEqual(new DateTimeOffset(2026, 12, 11, 9, 0, 15, TimeSpan.Zero), log[0].ClippedAt);
     }
 
     [TestMethod]
@@ -228,7 +230,9 @@ public class SyncWorkflowTests
     {
         GivenDairyRules();
         _account.Coupons.AddRange([Dairy("1", 3), Dairy("2", 2), Dairy("3", 1)]);
-        return await _workflow.PrepareAsync();
+        var preparation = await _workflow.PrepareAsync();
+        _delays.Clear();   // the pause between the two fetches isn't a clipping pause
+        return preparation;
     }
 
     [TestMethod]
@@ -265,5 +269,158 @@ public class SyncWorkflowTests
         var ex = await Assert.ThrowsExactlyAsync<FormatException>(() => _workflow.PrepareAsync());
 
         StringAssert.Contains(ex.Message, "clipBudget");
+    }
+
+    // ---- Past purchases (tier 1) ----
+
+    private static Coupon Brand(string id, decimal value, string description) => new()
+    {
+        Id = id,
+        Title = $"${value:0.00} off 1",
+        Description = description,
+        Departments = ["Bakery"],
+        DiscountType = DiscountType.AmountOff,
+        Value = value,
+        ExpiresOn = new DateOnly(2026, 12, 31),
+    };
+
+    private void Bought(params string[] names) =>
+        _account.PastPurchases.AddRange(names.Select((n, i) => new PastPurchase(n, $"upc{i}")));
+
+    [TestMethod]
+    public async Task BoughtBrandWithNoRules_Prepare_PlansAsTierOneWithReason()
+    {
+        _folder.WriteRules("{}");
+        Bought("Sunbeam Giant White Bread, 22 oz.");
+        _account.Coupons.Add(Brand("1", 0.5m, "Sunbeam Giant White Bread"));
+
+        var plan = (await _workflow.PrepareAsync()).Plan;
+
+        var planned = plan.ToClip.Single();
+        Assert.AreEqual(1, planned.Match.Tier);
+        Assert.AreEqual("bought \"Sunbeam\"", planned.Match.Reason);
+    }
+
+    [TestMethod]
+    public async Task BoughtBrandAndBlockKeyword_Prepare_BlockedNotPlanned()
+    {
+        _folder.WriteRules("""{ "blockKeywords": ["bread"] }""");
+        Bought("Sunbeam Giant White Bread, 22 oz.");
+        _account.Coupons.Add(Brand("1", 0.5m, "Sunbeam Giant White Bread"));
+
+        var plan = (await _workflow.PrepareAsync()).Plan;
+
+        Assert.IsEmpty(plan.ToClip);
+        Assert.AreEqual(1, plan.Blocked);
+    }
+
+    [TestMethod]
+    public async Task BoughtTidePodsAndTidewaterCoupon_Prepare_NotMatched()
+    {
+        _folder.WriteRules("{}");
+        Bought("Tide Pods");
+        _account.Coupons.Add(Brand("1", 1m, "Tidewater Crab Cakes"));
+
+        var plan = (await _workflow.PrepareAsync()).Plan;
+
+        Assert.IsEmpty(plan.ToClip);
+        Assert.AreEqual(1, plan.NotMatched);
+    }
+
+    [TestMethod]
+    public async Task BoughtBrandCheapAndDepartmentExpensive_Prepare_BoughtBrandFirst()
+    {
+        _folder.WriteRules("""{ "departments": ["Dairy"] }""");
+        Bought("Sunbeam Giant White Bread");
+        _account.Coupons.AddRange([Dairy("dairy", 5), Brand("bread", 0.5m, "Sunbeam Giant White Bread")]);
+
+        var plan = (await _workflow.PrepareAsync()).Plan;
+
+        CollectionAssert.AreEqual(new[] { "bread", "dairy" }, plan.ToClip.Select(p => p.Coupon.Id).ToArray());
+        CollectionAssert.AreEqual(new[] { 1, 3 }, plan.ToClip.Select(p => p.Match.Tier).ToArray());
+    }
+
+    [TestMethod]
+    public async Task TwoBoughtBrandCoupons_Prepare_HigherValueFirst()
+    {
+        _folder.WriteRules("{}");
+        Bought("Sunbeam Giant White Bread");
+        _account.Coupons.AddRange([Brand("a", 1m, "Sunbeam Bread"), Brand("b", 2m, "Sunbeam Buns")]);
+
+        var plan = (await _workflow.PrepareAsync()).Plan;
+
+        CollectionAssert.AreEqual(new[] { "b", "a" }, plan.ToClip.Select(p => p.Coupon.Id).ToArray());
+    }
+
+    [TestMethod]
+    public async Task BoughtStoreBrandProduct_Prepare_GivesNoBoughtBrand()
+    {
+        _folder.WriteRules("{}");
+        Bought("meijer Heavy Whipping Cream");
+        _account.Coupons.Add(Brand("1", 1m, "Meijer Heavy Whipping Cream"));
+
+        var plan = (await _workflow.PrepareAsync()).Plan;
+
+        Assert.IsEmpty(plan.ToClip);
+    }
+
+    [TestMethod]
+    public async Task BoughtMultiWordStoreBrand_Prepare_FirstWordIsNotABoughtBrand()
+    {
+        _folder.WriteRules("{}");
+        Bought("True Goodness Almond Milk");
+        _account.Coupons.Add(Brand("1", 1m, "True Value Hardware"));
+
+        var plan = (await _workflow.PrepareAsync()).Plan;
+
+        Assert.IsEmpty(plan.ToClip);
+    }
+
+    [TestMethod]
+    public async Task PastPurchasesApiError_Prepare_WarnsAndStillPlansDepartmentMatches()
+    {
+        GivenDairyRules();
+        _account.PastPurchasesError = new MeijerApiException("boom");
+        _account.Coupons.Add(Dairy("1", 1));
+
+        var preparation = await _workflow.PrepareAsync();
+
+        CollectionAssert.AreEqual(
+            new[] { "Couldn't read your past purchases (boom); ranking by Clip rules only." }, preparation.Warnings.ToArray());
+        Assert.HasCount(1, preparation.Plan.ToClip);
+    }
+
+    [TestMethod]
+    public async Task PastPurchasesAuthError_Prepare_Throws()
+    {
+        GivenDairyRules();
+        _account.PastPurchasesError = new MeijerAuthException("expired");
+
+        await Assert.ThrowsExactlyAsync<MeijerAuthException>(() => _workflow.PrepareAsync());
+    }
+
+    [TestMethod]
+    public async Task DefaultSettings_Prepare_PausesOnceBetweenTheTwoFetches()
+    {
+        GivenDairyRules();
+
+        await _workflow.PrepareAsync();
+
+        CollectionAssert.AreEqual(new[] { TimeSpan.FromSeconds(15) }, _delays);
+        CollectionAssert.AreEqual(new[] { "GetCoupons", "GetPastPurchases" }, _account.Calls);
+    }
+
+    [TestMethod]
+    public async Task BudgetRoomForOne_Prepare_PlansTierOneOverTierThree()
+    {
+        _folder.WriteRules("""{ "departments": ["Dairy"] }""");
+        _folder.WriteSettings("""{ "clipBudget": 1 }""");
+        Bought("Sunbeam Giant White Bread");
+        _account.Coupons.AddRange([Dairy("dairy", 5), Brand("bread", 0.5m, "Sunbeam Giant White Bread")]);
+
+        var plan = (await _workflow.PrepareAsync()).Plan;
+
+        CollectionAssert.AreEqual(new[] { "bread" }, plan.ToClip.Select(p => p.Coupon.Id).ToArray());
+        Assert.AreEqual(1, plan.OverBudget);
     }
 }

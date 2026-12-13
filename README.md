@@ -106,9 +106,18 @@ A Coupon is checked against its title and description, in this order:
    it is clipped.
 3. **Allow keyword.** Otherwise, if any allow keyword appears, it is clipped.
 
+**Past purchases.** The Sync also reads the products you have bought from Meijer's Buy Again
+page. A Coupon for a brand you have bought (the first word of the product name, such as
+"Sunbeam") is clipped even if no rule above matches it, and ranks above every other Coupon.
+A block keyword still wins. Meijer's own labels (`Meijer`, `True Goodness`, `Purple Cow`,
+`Frederik's`, `Meijer Naturals`, `Meijer Gold`; set `"storeBrands"` in `rules.json` to change
+the list) don't count as bought brands. If Buy Again can't be read, the Sync prints a warning and
+uses your Clip rules alone. The Preview's `Tier` column shows `1` for a bought brand and `3` for
+a Department or allow keyword.
+
 Keywords match whole words or phrases only, ignoring capitals (`tide` matches "Tide PODS" but
 not "Tidewater"). Anything else is not clipped. When more Coupons match than can be clipped,
-dollar-off Coupons go before percent-off, then higher value, then sooner expiry.
+bought-brand Coupons go first, then the rest; within each group, dollar-off Coupons go before percent-off, then higher value, then sooner expiry.
 
 ## Settings
 

@@ -25,6 +25,8 @@ public sealed record RecordedRequest(
 public sealed class MeijerApiFake
 {
     public const string TokenPath = "/api/auth/get-access-token";
+    public const string BuyAgainPath = "/shopping/buy-again";
+    public const string GraphQlPath = "/graphql";
     public const string OffersPath = "/loyalty/mperks/api/offers";
     public const string ClipPath = "/loyalty/mperks/api/offers/Clip";
     public const string UnclipPath = "/loyalty/mperks/api/offers/Unclip";

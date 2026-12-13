@@ -9,14 +9,16 @@ public static class LocalCommands
     private const string EmptyCache =
         "No coupons yet. Run \"coupon-o-rama sync\" to fetch them from your mPerks account.";
 
-    /// <summary><c>list [--clipped|--all]</c>: unexpired Coupons by expiry; --all includes expired ones.</summary>
+    /// <summary><c>list [--clipped|--all]</c>: unexpired Coupons by expiry; --all includes expired ones.
+    /// --clipped without --all says how many expired clipped Coupons it hides.</summary>
     public static void List(CouponWallet wallet, string[] args, DateOnly today)
     {
-        var coupons = args.Contains("--all") ? wallet.All.OrderBy(c => c.ExpiresOn) : wallet.Available(today);
+        var all = args.Contains("--all");
+        var coupons = all ? wallet.All.OrderBy(c => c.ExpiresOn) : wallet.Available(today);
         if (args.Contains("--clipped"))
         {
             var clipped = coupons.Where(c => c.Clipped).ToList();
-            var hiddenExpired = args.Contains("--all") ? 0 : wallet.All.Count(c => c.Clipped && c.IsExpired(today));
+            var hiddenExpired = all ? 0 : wallet.All.Count(c => c.Clipped && c.IsExpired(today));
             var hint = hiddenExpired == 0 ? ""
                 : $"{hiddenExpired} expired clipped {(hiddenExpired == 1 ? "coupon is" : "coupons are")} hidden; use --all to show {(hiddenExpired == 1 ? "it" : "them")}.";
             if (clipped.Count == 0 && wallet.All.Count > 0)

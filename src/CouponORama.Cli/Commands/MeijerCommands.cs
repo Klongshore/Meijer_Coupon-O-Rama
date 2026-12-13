@@ -25,6 +25,7 @@ public static class MeijerCommands
             SyncPreparation preparation;
             try
             {
+                Console.WriteLine("Checking receipts from the last 45 days…");
                 preparation = await workflow.PrepareAsync();
             }
             catch (ClipRulesMissingException ex)
@@ -36,6 +37,12 @@ public static class MeijerCommands
                     """);
                 return 1;
             }
+
+            var receipts = preparation.ReceiptCheck;
+            Console.WriteLine(receipts.NewReceipts == 0
+                ? "No new receipts."
+                : $"{receipts.NewReceipts} new {(receipts.NewReceipts == 1 ? "receipt" : "receipts")}, "
+                  + $"${receipts.MperksSavings.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)} in mPerks savings.");
 
             foreach (var warning in preparation.Warnings)
                 Console.WriteLine($"Warning: {warning}");
@@ -216,6 +223,11 @@ public static class MeijerCommands
             Console.WriteLine("Fetching your past purchases…");
             return inner.GetPastPurchasesAsync(ct);
         }
+
+        public Task<IReadOnlyList<string>> ListReceiptIdsAsync(DateOnly since, CancellationToken ct = default) =>
+            inner.ListReceiptIdsAsync(since, ct);
+
+        public Task<Receipt> GetReceiptAsync(string id, CancellationToken ct = default) => inner.GetReceiptAsync(id, ct);
 
         public Task<ClipResult> ClipAsync(string couponId, CancellationToken ct = default) => inner.ClipAsync(couponId, ct);
         public Task<ClipResult> UnclipAsync(string couponId, CancellationToken ct = default) => inner.UnclipAsync(couponId, ct);

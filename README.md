@@ -197,6 +197,24 @@ Potential savings
   All time                    $310.25 from 212 coupons (+29 percent-off)
 ```
 
+### Receipts
+
+At the start of each Sync the app reads your new digital **Receipts** from the last 45 days and
+records each one in `receipts.csv`, next to `clip-log.csv`. Each Receipt is read only once (with a
+pause between requests), and rows are never rewritten or removed. If Receipts can't be read, the Sync
+warns and carries on.
+
+| Column | Meaning |
+|---|---|
+| `receiptId` | Meijer's opaque Receipt id (it identifies you, so keep the file private) |
+| `date` | Day of the shopping trip, `yyyy-MM-dd` |
+| `store` | Store number |
+| `mperksSavings` | Total of the Receipt's mPerks savings, e.g. `5.00` |
+| `lines` | Each mPerks saving amount, joined with `;` |
+| `probableCouponIds` | Left blank for now |
+
+A Receipt shows how much mPerks saved you, but not which Coupon did it.
+
 ## How it talks to Meijer
 
 Meijer has no public mPerks API, so `MeijerClient` (in `src/CouponORama.Core/Meijer/`) calls the

@@ -13,13 +13,20 @@ public interface ICouponSource
     Task<ClipResult> UnclipAsync(string couponId, CancellationToken ct = default);
 }
 
-/// <summary>The owner's mPerks account. Past purchases are read here; a later ticket adds Receipts.</summary>
+/// <summary>The owner's mPerks account. Past purchases and Receipts are read here.</summary>
 public interface IPurchaseSource
 {
     Task<IReadOnlyList<PastPurchase>> GetPastPurchasesAsync(CancellationToken ct = default);
 }
 
-public interface IMperksAccount : ICouponSource, IPurchaseSource { }
+/// <summary>The owner's digital Receipts. Ids are opaque and identify the customer: never log or show them.</summary>
+public interface IReceiptSource
+{
+    Task<IReadOnlyList<string>> ListReceiptIdsAsync(DateOnly since, CancellationToken ct = default);
+    Task<Receipt> GetReceiptAsync(string id, CancellationToken ct = default);
+}
+
+public interface IMperksAccount : ICouponSource, IPurchaseSource, IReceiptSource { }
 
 public sealed record ClipOutcome(PlannedClip Planned, ClipResult Result);
 

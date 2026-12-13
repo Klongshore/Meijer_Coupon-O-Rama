@@ -87,6 +87,7 @@ public static class MeijerCommands
             };
             Console.CancelKeyPress += handler;
             ClipRunResult result;
+            var clippedSoFar = 0;
             try
             {
                 result = await workflow.ClipAsync(preparation, e =>
@@ -94,6 +95,7 @@ public static class MeijerCommands
                     switch (e)
                     {
                         case CouponClipped clipped:
+                            clippedSoFar++;
                             Console.WriteLine($"✓ {CliText.Truncate(clipped.Coupon.Title, ProgressTitleWidth)}");
                             break;
                         case ClipRefused refused:
@@ -104,6 +106,12 @@ public static class MeijerCommands
                             break;   // the countdown (or its one-line message) is printed by CountdownDelay
                     }
                 }, cts.Token);
+            }
+            catch (Exception)
+            {
+                // Something interrupted clipping (for example an expired sign-in): say what was done, then rethrow.
+                Console.WriteLine($"Clipped {clippedSoFar} of {plan.ToClip.Count} before clipping was interrupted.");
+                throw;
             }
             finally
             {

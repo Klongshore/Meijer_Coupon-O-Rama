@@ -106,18 +106,36 @@ A Coupon is checked against its title and description, in this order:
    it is clipped.
 3. **Allow keyword.** Otherwise, if any allow keyword appears, it is clipped.
 
-**Past purchases.** The Sync also reads the products you have bought from Meijer's Buy Again
-page. A Coupon for a brand you have bought (the first word of the product name, such as
-"Sunbeam") is clipped even if no rule above matches it, and ranks above every other Coupon.
-A block keyword still wins. Meijer's own labels (`Meijer`, `True Goodness`, `Purple Cow`,
-`Frederik's`, `Meijer Naturals`, `Meijer Gold`; set `"storeBrands"` in `rules.json` to change
-the list) don't count as bought brands. If Buy Again can't be read, the Sync prints a warning and
-uses your Clip rules alone. The Preview's `Tier` column shows `1` for a bought brand and `3` for
-a Department or allow keyword.
+**Tiers.** When more Coupons match than can be clipped, they are ranked by tier, best first
+(the Preview's `Tier` column shows it):
+
+1. **Bought brand (tier 1).** The Sync reads the products you have bought from Meijer's Buy Again
+   page. A Coupon for a brand you have bought (the first word of the product name, such as
+   "Sunbeam") is clipped even if no rule above matches it. You can also list brands yourself in
+   `"brands"`; they count as bought even if Buy Again doesn't list them.
+2. **Store brand (tier 2).** A Coupon for one of Meijer's own labels is clipped when it is
+   related to something you have bought: a word of 4 or more letters from a purchased product's
+   name (other than its brand word, ignoring words with digits) appears in the Coupon. For
+   example, a past purchase "Reiter Dairy Milk 2% Reduced Fat" makes "Meijer 2% milk, gallon" a
+   tier 2 match, shown as `store brand (milk)`.
+3. **Department or allow keyword (tier 3).** The rules above.
+
+A block keyword still wins over every tier. Meijer's own labels never count as bought brands.
+Set `"storeBrands"` to change the list; the default is `Meijer`, `True Goodness`, `Purple Cow`,
+`Frederik's`, `Meijer Naturals`, `Meijer Gold`. If Buy Again can't be read, the Sync prints a
+warning and uses your Clip rules alone.
+
+```json
+{
+  "departments": ["Dairy"],
+  "brands": ["chobani"],
+  "storeBrands": ["Meijer", "True Goodness", "Kroger"]
+}
+```
 
 Keywords match whole words or phrases only, ignoring capitals (`tide` matches "Tide PODS" but
 not "Tidewater"). Anything else is not clipped. When more Coupons match than can be clipped,
-bought-brand Coupons go first, then the rest; within each group, dollar-off Coupons go before percent-off, then higher value, then sooner expiry.
+tier 1 goes first, then tier 2, then tier 3; within each tier, dollar-off Coupons go before percent-off, then higher value, then sooner expiry.
 
 ## Settings
 

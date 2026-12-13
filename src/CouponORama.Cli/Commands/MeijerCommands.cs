@@ -109,8 +109,8 @@ public static class MeijerCommands
             }
             catch (Exception)
             {
-                // An error (for example an expired sign-in) interrupted clipping: say what was done, then rethrow.
-                Console.WriteLine($"Clipped {clippedSoFar} of {plan.ToClip.Count} before the error; {plan.ToClip.Count - clippedSoFar} not clipped.");
+                // Something interrupted clipping (for example an expired sign-in): say what was done, then rethrow.
+                Console.WriteLine($"Clipped {clippedSoFar} of {plan.ToClip.Count} before clipping was interrupted.");
                 throw;
             }
             finally

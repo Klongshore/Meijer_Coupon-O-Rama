@@ -353,15 +353,16 @@ public class SyncWorkflowTests
     }
 
     [TestMethod]
-    public async Task BoughtStoreBrandProduct_Prepare_GivesNoBoughtBrand()
+    public async Task BoughtStoreBrandProduct_Prepare_IsStoreBrandTierNotBoughtBrand()
     {
         _folder.WriteRules("{}");
         Bought("meijer Heavy Whipping Cream");
         _account.Coupons.Add(Brand("1", 1m, "Meijer Heavy Whipping Cream"));
 
-        var plan = (await _workflow.PrepareAsync()).Plan;
+        var planned = (await _workflow.PrepareAsync()).Plan.ToClip.Single();
 
-        Assert.IsEmpty(plan.ToClip);
+        Assert.AreEqual(2, planned.Match.Tier);
+        Assert.AreEqual("store brand (heavy)", planned.Match.Reason);
     }
 
     [TestMethod]
@@ -422,5 +423,110 @@ public class SyncWorkflowTests
 
         CollectionAssert.AreEqual(new[] { "bread" }, plan.ToClip.Select(p => p.Coupon.Id).ToArray());
         Assert.AreEqual(1, plan.OverBudget);
+    }
+
+    // ---- Store brand tier (tier 2) and brands override ----
+
+    [TestMethod]
+    public async Task BrandsOverrideWithNoPastPurchases_Prepare_PlansAsTierOne()
+    {
+        _folder.WriteRules("""{ "brands": ["chobani"] }""");
+        _account.Coupons.Add(Brand("1", 1m, "Chobani Greek Yogurt"));
+
+        var planned = (await _workflow.PrepareAsync()).Plan.ToClip.Single();
+
+        Assert.AreEqual(1, planned.Match.Tier);
+        Assert.AreEqual("bought \"chobani\"", planned.Match.Reason);
+    }
+
+    [TestMethod]
+    public async Task StoreBrandCouponRelatedToPastPurchase_Prepare_PlansAsTierTwo()
+    {
+        _folder.WriteRules("{}");
+        Bought("Reiter Dairy Milk 2% Reduced Fat");
+        _account.Coupons.Add(Brand("1", 1m, "Meijer 2% milk, gallon"));
+
+        var planned = (await _workflow.PrepareAsync()).Plan.ToClip.Single();
+
+        Assert.AreEqual(2, planned.Match.Tier);
+        Assert.AreEqual("store brand (milk)", planned.Match.Reason);
+    }
+
+    [TestMethod]
+    public async Task StoreBrandCouponRelatedToNothing_Prepare_NotMatched()
+    {
+        _folder.WriteRules("{}");
+        Bought("Reiter Dairy Milk 2% Reduced Fat");
+        _account.Coupons.Add(Brand("1", 1m, "Meijer Paper Towels"));
+
+        var plan = (await _workflow.PrepareAsync()).Plan;
+
+        Assert.IsEmpty(plan.ToClip);
+        Assert.AreEqual(1, plan.NotMatched);
+    }
+
+    [TestMethod]
+    public async Task UnrelatedStoreBrandCouponInAllowedDepartment_Prepare_PlansAsTierThree()
+    {
+        _folder.WriteRules("""{ "departments": ["Bakery"] }""");
+        Bought("Reiter Dairy Milk 2% Reduced Fat");
+        _account.Coupons.Add(Brand("1", 1m, "Meijer Paper Towels"));
+
+        var planned = (await _workflow.PrepareAsync()).Plan.ToClip.Single();
+
+        Assert.AreEqual(3, planned.Match.Tier);
+    }
+
+    [TestMethod]
+    public async Task CouponsInAllThreeTiers_Prepare_PlansTierOneThenTwoThenThree()
+    {
+        _folder.WriteRules("""{ "departments": ["Dairy"] }""");
+        Bought("Sunbeam Giant White Bread", "Reiter Dairy Milk 2% Reduced Fat");
+        _account.Coupons.AddRange([
+            Dairy("t3", 5),
+            Brand("t2", 1m, "Meijer 2% milk, gallon"),
+            Brand("t1", 0.5m, "Sunbeam Giant White Bread")]);
+
+        var plan = (await _workflow.PrepareAsync()).Plan;
+
+        CollectionAssert.AreEqual(new[] { "t1", "t2", "t3" }, plan.ToClip.Select(p => p.Coupon.Id).ToArray());
+        CollectionAssert.AreEqual(new[] { 1, 2, 3 }, plan.ToClip.Select(p => p.Match.Tier).ToArray());
+    }
+
+    [TestMethod]
+    public async Task StoreBrandsMissing_Prepare_UsesDefaultList()
+    {
+        _folder.WriteRules("{}");
+        Bought("Reiter Dairy Milk 2% Reduced Fat");
+        _account.Coupons.Add(Brand("1", 1m, "True Goodness oat milk"));
+
+        var planned = (await _workflow.PrepareAsync()).Plan.ToClip.Single();
+
+        Assert.AreEqual(2, planned.Match.Tier);
+    }
+
+    [TestMethod]
+    public async Task StoreBrandsOverridden_Prepare_OnlyTheNewListCounts()
+    {
+        _folder.WriteRules("""{ "storeBrands": ["Kroger"] }""");
+        Bought("Reiter Dairy Milk 2% Reduced Fat");
+        _account.Coupons.AddRange([Brand("meijer", 1m, "Meijer 2% milk"), Brand("kroger", 1m, "Kroger 2% milk")]);
+
+        var plan = (await _workflow.PrepareAsync()).Plan;
+
+        CollectionAssert.AreEqual(new[] { "kroger" }, plan.ToClip.Select(p => p.Coupon.Id).ToArray());
+    }
+
+    [TestMethod]
+    public async Task StoreBrandCouponAndBlockKeyword_Prepare_BlockedNotPlanned()
+    {
+        _folder.WriteRules("""{ "blockKeywords": ["gallon"] }""");
+        Bought("Reiter Dairy Milk 2% Reduced Fat");
+        _account.Coupons.Add(Brand("1", 1m, "Meijer 2% milk, gallon"));
+
+        var plan = (await _workflow.PrepareAsync()).Plan;
+
+        Assert.IsEmpty(plan.ToClip);
+        Assert.AreEqual(1, plan.Blocked);
     }
 }

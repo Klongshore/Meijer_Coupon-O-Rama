@@ -231,6 +231,28 @@ public class SyncRunnerTests
     }
 
     [TestMethod]
+    public async Task TransportErrorsInARow_Clipped_AreNotReportedAsClipLimit()
+    {
+        Respond(Ok, new HttpRequestException("down"), new HttpRequestException("down"));
+
+        var result = await Runner().ClipAsync(Plan(3));
+
+        Assert.IsFalse(result.StoppedAtLimit);
+        Assert.AreEqual(0, result.NotAttempted);
+    }
+
+    [TestMethod]
+    public async Task ThreeTransportErrorsInARow_Clipped_StopsWithTheNetworkError()
+    {
+        Respond(Ok, new HttpRequestException("down"), new HttpRequestException("down"), new HttpRequestException("still down"), Ok);
+
+        var ex = await Assert.ThrowsExactlyAsync<HttpRequestException>(() => Runner().ClipAsync(Plan(5)));
+
+        Assert.AreEqual("still down", ex.Message);
+        Assert.HasCount(4, _attempted);
+    }
+
+    [TestMethod]
     public async Task SignInExpiredMidway_Clipped_MeijerAuthExceptionPropagates()
     {
         Respond(Ok, new MeijerAuthException("Your Meijer sign-in has expired."), Ok);

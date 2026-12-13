@@ -25,8 +25,9 @@ dotnet run --project src/CouponORama.Cli -- help
   [Signing in](#signing-in))
 - `sync [--yes]`: fetch the Coupons from your mPerks account, show a Preview of the ones your
   [Clip rules](#clip-rules) match, and, once you confirm, clip them best first. `--yes` clips
-  without asking. If Coupons matched but you didn't confirm (or there's no keyboard to ask),
-  nothing is clipped and `sync` exits with code 2, so a scheduled run can't look successful. A Sync only ever clips; it never unclips.
+  without asking. When Coupons matched but input is redirected and there's no `--yes`, nothing is
+  clipped and `sync` exits with code 2, so a scheduled run can't look successful. (Answering `n` at
+  the prompt exits 0.) A Sync only ever clips; it never unclips.
 - `list [--clipped|--all]`: show the cached Coupons from the last Sync, soonest expiry first
   (`--clipped`: only clipped ones; `--all`: include expired ones). No network.
 - `search <term>`: find cached Coupons by title, description, or Department

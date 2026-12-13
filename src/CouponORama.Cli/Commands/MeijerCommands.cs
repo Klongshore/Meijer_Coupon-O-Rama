@@ -68,7 +68,7 @@ public static class MeijerCommands
                 var answer = Console.ReadLine()?.Trim();
                 if (!string.Equals(answer, "y", StringComparison.OrdinalIgnoreCase)
                     && !string.Equals(answer, "yes", StringComparison.OrdinalIgnoreCase))
-                    return ExitNotConfirmed;
+                    return 0;   // the owner chose not to clip
             }
 
             var estimate = ClipPacing.From(preparation.Settings).Estimate(plan.ToClip.Count);
@@ -243,7 +243,7 @@ public static class MeijerCommands
 
     private const int ProgressTitleWidth = 80;
 
-    /// <summary>Exit code when Coupons matched but nothing was clipped because the owner didn't confirm.</summary>
+    /// <summary>Exit code when Coupons matched but nothing was clipped because there was no one to confirm (input redirected, no --yes).</summary>
     private const int ExitNotConfirmed = 2;
 
     // Preview column widths; a row comes to about 120 characters.

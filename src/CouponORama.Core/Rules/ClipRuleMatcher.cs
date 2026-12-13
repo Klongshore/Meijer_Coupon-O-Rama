@@ -91,7 +91,7 @@ public sealed class ClipRuleMatcher(ClipRules rules, IReadOnlyList<PastPurchase>
         .Select(k => (k.Trim(), KeywordRegex(k)))
         .ToArray();
 
-    private static Regex KeywordRegex(string keyword)
+    internal static Regex KeywordRegex(string keyword)
     {
         var words = keyword.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(Regex.Escape);
         var pattern = @"(?<![\p{L}\p{N}])" + string.Join(@"\s+", words) + @"(?![\p{L}\p{N}])";

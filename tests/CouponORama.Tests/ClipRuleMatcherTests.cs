@@ -23,7 +23,7 @@ public class ClipRuleMatcherTests
     {
         var match = new ClipRuleMatcher(Rules).Evaluate(Make("Save $1.00 on Chobani yogurt", "Dairy"));
 
-        Assert.AreEqual(new RuleMatch(MatchKind.Department, "dept Dairy"), match);
+        Assert.AreEqual(new RuleMatch(MatchKind.Department, "dept Dairy", "Dairy"), match);
         Assert.IsTrue(match.Matched);
     }
 
@@ -79,7 +79,7 @@ public class ClipRuleMatcherTests
 
         var match = new ClipRuleMatcher(rules).Evaluate(Make("Milk", "Dairy"));
 
-        Assert.AreEqual(new RuleMatch(MatchKind.Department, "dept Dairy"), match);
+        Assert.AreEqual(new RuleMatch(MatchKind.Department, "dept Dairy", "Dairy"), match);
     }
 
     [TestMethod]

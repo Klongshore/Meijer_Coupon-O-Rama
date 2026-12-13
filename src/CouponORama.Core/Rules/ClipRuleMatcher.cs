@@ -6,8 +6,11 @@ namespace CouponORama.Core.Rules;
 
 public enum MatchKind { None, Department, AllowKeyword, BlockKeyword, BoughtBrand, StoreBrand }
 
-/// <summary>Why a Coupon did or didn't match. Reason is shown in the Preview's "Why" column.</summary>
-public sealed record RuleMatch(MatchKind Kind, string Reason)
+/// <summary>
+/// Why a Coupon did or didn't match. Reason is shown in the Preview's "Why" column.
+/// Department is the matched Department for a <see cref="MatchKind.Department"/> match, else null.
+/// </summary>
+public sealed record RuleMatch(MatchKind Kind, string Reason, string? Department = null)
 {
     public bool Matched => Kind is MatchKind.Department or MatchKind.AllowKeyword or MatchKind.BoughtBrand or MatchKind.StoreBrand;
 
@@ -124,7 +127,7 @@ public sealed class ClipRuleMatcher(ClipRules rules, IReadOnlyList<PastPurchase>
         foreach (var department in coupon.Departments)
         {
             if (_departments.Contains(department.Trim(), StringComparer.OrdinalIgnoreCase))
-                return new RuleMatch(MatchKind.Department, $"dept {department.Trim()}");
+                return new RuleMatch(MatchKind.Department, $"dept {department.Trim()}", department.Trim());
         }
         foreach (var (keyword, pattern) in _allow)
         {

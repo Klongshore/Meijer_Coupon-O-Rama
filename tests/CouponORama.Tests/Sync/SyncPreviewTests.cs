@@ -15,7 +15,7 @@ public class SyncPreviewTests
     [TestMethod]
     public void MatchedByDepartment_Department_IsTheMatchedDepartment()
     {
-        var planned = Planned(new RuleMatch(MatchKind.Department, "dept Paper, Laundry, Cleaning"),
+        var planned = Planned(new RuleMatch(MatchKind.Department, "reworded reason", "Paper, Laundry, Cleaning"),
             "In Ad", "Dairy", "Paper, Laundry, Cleaning");
 
         Assert.AreEqual("Paper, Laundry, Cleaning", SyncPreview.Department(planned));

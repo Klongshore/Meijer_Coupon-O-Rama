@@ -4,7 +4,10 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using CouponORama.Core.Models;
+using CouponORama.Core.Savings;
 using CouponORama.Core.Services;
+using UglyToad.PdfPig;
+using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
 namespace CouponORama.Core.Meijer;
 
@@ -20,6 +23,9 @@ public sealed class MeijerClient(HttpClient http, MeijerSession session, TimePro
     private const int ProductsPerRequest = 20;
     private const string ProductsQuery =
         "query ProductsMultiUpc($upcs: [String!]!, $storeId: Int!) { productsMultiUpc(upcs: $upcs) { upc productName } }";
+    private const string ReceiptsBase = "https://api.meijer.com/digital/receipts/v1/";
+    private const string ReceiptListType = "application/vnd.meijer.digital.receipts.receiptcollection+json;version=1";
+    private const string ReceiptImageUrlType = "application/vnd.meijer.digital.receipts.receiptimageurl+json;version=1";
     private const string ApiBase = "https://api.meijer.com/loyalty/mperks/";
     private const string OffersPath = "api/offers";
     private const string ClipPath = "api/offers/Clip";
@@ -110,6 +116,89 @@ public sealed class MeijerClient(HttpClient http, MeijerSession session, TimePro
         }
 
         return purchases;
+    }
+
+    /// <summary>
+    /// Lists the ids of Receipts dated on or after <paramref name="since"/>. Ids identify the customer:
+    /// they are never logged, and errors never include them.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> ListReceiptIdsAsync(DateOnly since, CancellationToken ct = default)
+    {
+        var path = $"receipts?after={since:yyyy-MM-dd}T00:00:00.000Z&maxResults=100";
+        var body = await GetReceiptsApiAsync(path, ReceiptListType, "receipts", ct);
+        var items = Deserialize<List<ReceiptListItem>>(body, "receipts");
+
+        return items
+            .Where(r => !string.IsNullOrEmpty(r.ReceiptId))
+            .Where(r => r.TransactionDate is null || DateOnly.FromDateTime(r.TransactionDate.Value.DateTime) >= since)
+            .Select(r => r.ReceiptId!)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>Fetches one Receipt: the signed PDF address, the PDF itself (no credentials), then its text.</summary>
+    public async Task<Receipt> GetReceiptAsync(string id, CancellationToken ct = default)
+    {
+        var path = $"receipts/{Uri.EscapeDataString(id)}/imageUrl?receiptFormat=pdf";
+        var body = await GetReceiptsApiAsync(path, ReceiptImageUrlType, "receipt image", ct);
+        var url = Deserialize<ReceiptImageUrl>(body, "receipt image").ReceiptUrl;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var pdfUri) || pdfUri.Scheme != Uri.UriSchemeHttps)
+            throw new MeijerApiException("Meijer API returned no receipt address.");
+
+        byte[] pdf;
+        using (var request = new HttpRequestMessage(HttpMethod.Get, pdfUri))
+        {
+            using var response = await http.SendAsync(request, ct);
+            if (!response.IsSuccessStatusCode)
+                throw new MeijerApiException($"Meijer API {(int)response.StatusCode} for receipt download.");
+            pdf = await response.Content.ReadAsByteArrayAsync(ct);
+        }
+
+        string text;
+        try
+        {
+            using var document = PdfDocument.Open(pdf);
+            text = string.Join("\n", document.GetPages().Select(p => ContentOrderTextExtractor.GetText(p)));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new MeijerApiException("Receipt PDF could not be read.");
+        }
+
+        try { return ReceiptParser.Parse(id, text); }
+        catch (FormatException) { throw new MeijerApiException("Receipt PDF had no date."); }
+    }
+
+    /// <summary>GETs from the receipts API, retrying once with a fresh token after a 401.</summary>
+    private async Task<string> GetReceiptsApiAsync(string path, string accept, string what, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var token = await GetAccessTokenAsync(ct);
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, ReceiptsBase + path);
+            AddCommonHeaders(request);
+            request.Headers.TryAddWithoutValidation("Ocp-Apim-Subscription-Key", SubscriptionKey());
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            request.Headers.TryAddWithoutValidation("Accept", accept);
+            request.Headers.TryAddWithoutValidation("x-meijer-app-name", "web");
+
+            using var response = await http.SendAsync(request, ct);
+            var body = await response.Content.ReadAsStringAsync(ct);
+
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                _accessToken = null;
+                if (attempt == 1) continue;
+                throw new MeijerAuthException(ExpiredMessage);
+            }
+
+            // Never echo the body or URL: both can hold the customer-identifying receipt id.
+            if (!response.IsSuccessStatusCode)
+                throw new MeijerApiException($"Meijer API {(int)response.StatusCode} for {what}.");
+
+            return body;
+        }
     }
 
     private async Task<IReadOnlyList<string>> GetBuyAgainUpcsAsync(CancellationToken ct)
@@ -356,6 +445,17 @@ public sealed class MeijerClient(HttpClient http, MeijerSession session, TimePro
     {
         public string? Upc { get; init; }
         public string? ProductName { get; init; }
+    }
+
+    private sealed record ReceiptListItem
+    {
+        public string? ReceiptId { get; init; }
+        public DateTimeOffset? TransactionDate { get; init; }
+    }
+
+    private sealed record ReceiptImageUrl
+    {
+        public string? ReceiptUrl { get; init; }
     }
 
     private sealed record ClipResponse

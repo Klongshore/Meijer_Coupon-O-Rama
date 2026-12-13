@@ -39,6 +39,7 @@ public sealed class MeijerApiFake
 
     private readonly Dictionary<string, Queue<(HttpStatusCode Status, string Body)>> _responses =
         new(StringComparer.Ordinal);
+    private readonly Dictionary<string, byte[]> _bytes = new(StringComparer.Ordinal);
     private readonly Mock<HttpMessageHandler> _handler = new();
 
     public List<RecordedRequest> Requests { get; } = [];
@@ -73,6 +74,12 @@ public sealed class MeijerApiFake
     {
         if (!_responses.TryGetValue(path, out var queue)) _responses[path] = queue = new();
         queue.Enqueue((status, body));
+        return this;
+    }
+
+    public MeijerApiFake RespondBytes(string path, byte[] body)
+    {
+        _bytes[path] = body;
         return this;
     }
 
@@ -125,6 +132,8 @@ public sealed class MeijerApiFake
 
     private HttpResponseMessage NextResponse(string path)
     {
+        if (_bytes.TryGetValue(path, out var bytes))
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
         if (!_responses.TryGetValue(path, out var queue) || queue.Count == 0)
             throw new InvalidOperationException($"No fake response queued for {path}.");
 

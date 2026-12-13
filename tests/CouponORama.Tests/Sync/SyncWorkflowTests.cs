@@ -408,7 +408,7 @@ public class SyncWorkflowTests
         await _workflow.PrepareAsync();
 
         CollectionAssert.AreEqual(new[] { TimeSpan.FromSeconds(15) }, _delays);
-        CollectionAssert.AreEqual(new[] { "GetCoupons", "GetPastPurchases" }, _account.Calls);
+        CollectionAssert.AreEqual(new[] { "ListReceipts 2026-10-27", "GetCoupons", "GetPastPurchases" }, _account.Calls);
     }
 
     [TestMethod]
@@ -528,5 +528,63 @@ public class SyncWorkflowTests
 
         Assert.IsEmpty(plan.ToClip);
         Assert.AreEqual(1, plan.Blocked);
+    }
+
+    private static Receipt Rcpt(string id, string date, params decimal[] savings) =>
+        new(id, DateOnly.Parse(date), 999, [], savings);
+
+    [TestMethod]
+    public async Task Prepare_Always_ListsReceiptsFrom45DaysBack_BeforeFetchingCoupons()
+    {
+        GivenDairyRules();
+
+        await _workflow.PrepareAsync();
+
+        var list = _account.Calls.IndexOf("ListReceipts 2026-10-27");
+        Assert.IsGreaterThanOrEqualTo(0, list);
+        Assert.IsLessThan(_account.Calls.IndexOf("GetCoupons"), list);
+    }
+
+    [TestMethod]
+    public async Task KnownReceipts_Prepare_AreNotFetchedAgain()
+    {
+        GivenDairyRules();
+        ReceiptLogStore.Append(_folder.Files.Receipts, new ReceiptRecord("R-1", new DateOnly(2026, 11, 20), 999, 5m, [5m], []));
+        _account.Receipts["R-1"] = Rcpt("R-1", "2026-11-20", 5m);
+
+        var prep = await _workflow.PrepareAsync();
+
+        Assert.DoesNotContain("GetReceipt R-1", _account.Calls);
+        Assert.AreEqual(new ReceiptCheck(0, 0m), prep.ReceiptCheck);
+    }
+
+    [TestMethod]
+    public async Task TwoNewReceipts_Prepare_PauseBetweenAndAppendOldestFirst()
+    {
+        GivenDairyRules();
+        _account.Receipts["R-A"] = Rcpt("R-A", "2026-12-01", 2.50m);
+        _account.Receipts["R-B"] = Rcpt("R-B", "2026-11-20", 5m);
+
+        var prep = await _workflow.PrepareAsync();
+
+        var calls = _account.Calls;
+        Assert.IsLessThan(calls.IndexOf("GetReceipt R-B"), calls.IndexOf("GetReceipt R-A"));
+        Assert.AreEqual(new ReceiptCheck(2, 7.50m), prep.ReceiptCheck);
+        CollectionAssert.AreEqual(new[] { "R-B", "R-A" }, ReceiptLogStore.Load(_folder.Files.Receipts).Select(r => r.ReceiptId).ToList());
+        // one pause between the two Receipts, one before Past purchases
+        Assert.HasCount(2, _delays);
+    }
+
+    [TestMethod]
+    public async Task ReceiptsError_Prepare_WarnsAndStillPlansCoupons()
+    {
+        GivenDairyRules();
+        _account.Coupons.Add(Dairy("1", 1m));
+        _account.ReceiptsError = new MeijerApiException("boom");
+
+        var prep = await _workflow.PrepareAsync();
+
+        CollectionAssert.Contains(prep.Warnings.ToList(), "Couldn't read your receipts (boom); savings may be incomplete.");
+        Assert.HasCount(1, prep.Plan.ToClip);
     }
 }

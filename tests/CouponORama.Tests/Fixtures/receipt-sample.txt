@@ -1,0 +1,16 @@
+              1234 Example Road - #999
+               Anytown, OH 00000
+          555.555.5555        meijer.com
+            11/20/26        Fastlane101
+GROCERY
+71928373565     MEIJER JUICE        1.59  F
+7130104737      SUNBEAM BREAD       2.59  F
+7055400252      MILK                2.99  F
+2800030397      BAKING CHIPS
+     2  @  11.99                   23.98  F
+*5150072001     JIF
+     was    7.49      now           5.99  F
+
+     mPerks Offer
+ => 5.00 off                       -5.00
+Tx:12   Op:100    Tm:101 St:999  09:41:07

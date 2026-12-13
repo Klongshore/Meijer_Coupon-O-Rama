@@ -13,6 +13,8 @@ public sealed class FakeMperksAccount : IMperksAccount
     public Dictionary<string, Exception> ClipErrors { get; } = [];
     public List<PastPurchase> PastPurchases { get; } = [];
     public Exception? PastPurchasesError { get; set; }
+    public Dictionary<string, Receipt> Receipts { get; } = [];
+    public Exception? ReceiptsError { get; set; }
     public List<string> Clipped { get; } = [];
     /// <summary>Every call in order, e.g. "GetCoupons", "Clip 1".</summary>
     public List<string> Calls { get; } = [];
@@ -26,6 +28,16 @@ public sealed class FakeMperksAccount : IMperksAccount
         if (PastPurchasesError is not null) return Task.FromException<IReadOnlyList<PastPurchase>>(PastPurchasesError);
         return Task.FromResult<IReadOnlyList<PastPurchase>>(PastPurchases.ToList());
     }
+
+    public Task<IReadOnlyList<string>> ListReceiptIdsAsync(DateOnly since, CancellationToken ct = default)
+    {
+        Calls.Add($"ListReceipts {since:yyyy-MM-dd}");
+        if (ReceiptsError is not null) return Task.FromException<IReadOnlyList<string>>(ReceiptsError);
+        return Task.FromResult<IReadOnlyList<string>>(Receipts.Values.Where(r => r.Date >= since).Select(r => r.Id).ToList());
+    }
+
+    public Task<Receipt> GetReceiptAsync(string id, CancellationToken ct = default)
+    { Calls.Add($"GetReceipt {id}"); return Task.FromResult(Receipts[id]); }
 
     public Task<ClipResult> ClipAsync(string id, CancellationToken ct = default)
     {

@@ -72,7 +72,7 @@ static void PrintHelp() => Console.WriteLine("""
       search <term>            Find cached Coupons by title, description, or Department
       clip <id>                Clip a Coupon to your mPerks account
       unclip <id>              Unclip a Coupon from your mPerks account
-      savings                  Show Potential savings from the Clip log
+      savings                  Show Potential savings (Clip log) and Redeemed savings (Receipts)
       help                     Show this help
 
     Coupons are cached in ~/.coupon-o-rama/coupons.json unless --data or

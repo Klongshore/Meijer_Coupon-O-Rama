@@ -62,13 +62,13 @@ public static class MeijerCommands
                 if (Console.IsInputRedirected)
                 {
                     Console.WriteLine("Not clipping: run with --yes to clip without asking.");
-                    return 0;
+                    return ExitNotConfirmed;
                 }
                 Console.Write($"Clip these {plan.ToClip.Count} coupons? [y/N] ");
                 var answer = Console.ReadLine()?.Trim();
                 if (!string.Equals(answer, "y", StringComparison.OrdinalIgnoreCase)
                     && !string.Equals(answer, "yes", StringComparison.OrdinalIgnoreCase))
-                    return 0;
+                    return 0;   // the owner chose not to clip
             }
 
             var estimate = ClipPacing.From(preparation.Settings).Estimate(plan.ToClip.Count);
@@ -242,6 +242,9 @@ public static class MeijerCommands
     }
 
     private const int ProgressTitleWidth = 80;
+
+    /// <summary>Exit code when Coupons matched but nothing was clipped because there was no one to confirm (input redirected, no --yes).</summary>
+    private const int ExitNotConfirmed = 2;
 
     // Preview column widths; a row comes to about 120 characters.
     private const int ValueWidth = 10, TierWidth = 4, DepartmentWidth = 24, WhyWidth = 16, CouponWidth = 53;

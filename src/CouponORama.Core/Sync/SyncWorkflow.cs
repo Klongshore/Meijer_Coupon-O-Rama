@@ -75,7 +75,9 @@ public sealed class SyncWorkflow(IMperksAccount account, DataFiles files, SyncEn
         var total = 0m;
         try
         {
-            var known = ReceiptLogStore.Load(files.Receipts).Select(r => r.ReceiptId).ToHashSet(StringComparer.Ordinal);
+            var existing = ReceiptLogStore.Load(files.Receipts);
+            var known = existing.Select(r => r.ReceiptId).ToHashSet(StringComparer.Ordinal);
+            var alreadyMatched = existing.SelectMany(r => r.ProbableCouponIds).ToHashSet(StringComparer.Ordinal);
             var newIds = (await account.ListReceiptIdsAsync(env.Today.AddDays(-ReceiptWindowDays), ct))
                 .Where(id => !known.Contains(id))
                 .Distinct(StringComparer.Ordinal)
@@ -94,11 +96,13 @@ public sealed class SyncWorkflow(IMperksAccount account, DataFiles files, SyncEn
             finally
             {
                 // Keep what was read even if a later Receipt fails, so each is read only once.
+                var clipLog = fetched.Count > 0 ? ClipLogStore.Load(files.ClipLog) : [];
                 foreach (var receipt in fetched.OrderBy(r => r.Date).ThenBy(r => r.Id, StringComparer.Ordinal))
                 {
                     var sum = receipt.MperksSavings.Sum();
+                    var probable = RedemptionMatcher.Match(receipt, clipLog, alreadyMatched).OfType<string>().ToList();
                     ReceiptLogStore.Append(files.Receipts,
-                        new ReceiptRecord(receipt.Id, receipt.Date, receipt.StoreNumber, sum, receipt.MperksSavings, []));
+                        new ReceiptRecord(receipt.Id, receipt.Date, receipt.StoreNumber, sum, receipt.MperksSavings, probable));
                     count++;
                     total += sum;
                 }

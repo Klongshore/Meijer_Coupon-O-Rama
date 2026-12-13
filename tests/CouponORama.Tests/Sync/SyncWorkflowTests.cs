@@ -587,4 +587,36 @@ public class SyncWorkflowTests
         CollectionAssert.Contains(prep.Warnings.ToList(), "Couldn't read your receipts (boom); savings may be incomplete.");
         Assert.HasCount(1, prep.Plan.ToClip);
     }
+
+    private static Receipt BreadReceipt(string id, string date) =>
+        new(id, DateOnly.Parse(date), 999, [new ReceiptItem(null, "SUNBEAM BREAD")], [1m]);
+
+    private void Clipped(string id) => ClipLogStore.Append(_folder.Files.ClipLog, new ClipLogEntry(
+        new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero), id, "$1.00 off 1", "Sunbeam Giant White Bread",
+        DiscountType.AmountOff, 1m, new DateOnly(2026, 12, 31), "sync"));
+
+    [TestMethod]
+    public async Task NewReceiptMatchingClippedCoupon_Prepare_RecordsProbableCouponId()
+    {
+        GivenDairyRules();
+        Clipped("C-1");
+        _account.Receipts["R-1"] = BreadReceipt("R-1", "2026-12-10");
+
+        await _workflow.PrepareAsync();
+
+        CollectionAssert.AreEqual(new[] { "C-1" }, ReceiptLogStore.Load(_folder.Files.Receipts).Single().ProbableCouponIds.ToArray());
+    }
+
+    [TestMethod]
+    public async Task CouponMatchedOnEarlierRun_Prepare_IsNotMatchedAgain()
+    {
+        GivenDairyRules();
+        Clipped("C-1");
+        ReceiptLogStore.Append(_folder.Files.Receipts, new ReceiptRecord("R-0", new DateOnly(2026, 12, 5), 999, 1m, [1m], ["C-1"]));
+        _account.Receipts["R-1"] = BreadReceipt("R-1", "2026-12-10");
+
+        await _workflow.PrepareAsync();
+
+        Assert.IsEmpty(ReceiptLogStore.Load(_folder.Files.Receipts).Single(r => r.ReceiptId == "R-1").ProbableCouponIds);
+    }
 }

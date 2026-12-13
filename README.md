@@ -211,9 +211,13 @@ warns and carries on.
 | `store` | Store number |
 | `mperksSavings` | Total of the Receipt's mPerks savings, e.g. `5.00` |
 | `lines` | Each mPerks saving amount, joined with `;` |
-| `probableCouponIds` | Left blank for now |
+| `probableCouponIds` | Coupons the Receipt's savings were probably from, joined with `;` (often blank) |
 
-A Receipt shows how much mPerks saved you, but not which Coupon did it.
+A Receipt shows how much mPerks saved you, but not which Coupon did it. For each saving, the app
+guesses which clipped Coupon it was: a dollar-off Coupon of the same amount, clipped on or before the
+Receipt's day and not expired, whose text shares a word (4+ letters) with an item on the Receipt.
+It only guesses when exactly one Coupon fits, never matches a Coupon twice, and never confirms the
+guess, so "probably used" can be wrong. Totals always come from the Receipt.
 
 ## How it talks to Meijer
 

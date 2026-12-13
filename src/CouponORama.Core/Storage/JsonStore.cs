@@ -22,8 +22,16 @@ public static class JsonStore
     {
         if (!File.Exists(path))
             return null;
-        using var stream = File.OpenRead(path);
-        return JsonSerializer.Deserialize<T>(stream, Options);
+        try
+        {
+            using var stream = File.OpenRead(path);
+            return JsonSerializer.Deserialize<T>(stream, Options);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidOperationException(
+                $"Could not read {path}: it is not valid JSON ({ex.Message}). Fix or delete the file; `sync` rebuilds the Coupon cache.", ex);
+        }
     }
 
     private static void Save<T>(string path, T value)

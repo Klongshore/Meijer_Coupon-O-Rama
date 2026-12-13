@@ -59,4 +59,15 @@ public class JsonStoreTests
     {
         Assert.IsEmpty(JsonStore.LoadCoupons(_path));
     }
+
+    [TestMethod]
+    public void CorruptFile_Loaded_ThrowsClearError()
+    {
+        File.WriteAllText(_path, "[{\"id\": \"A\", ");
+
+        var ex = Assert.ThrowsExactly<InvalidOperationException>(() => JsonStore.LoadCoupons(_path));
+
+        StringAssert.Contains(ex.Message, _path);
+        StringAssert.Contains(ex.Message, "not valid JSON");
+    }
 }

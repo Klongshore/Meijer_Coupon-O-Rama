@@ -65,9 +65,17 @@ public class JsonStoreTests
     {
         File.WriteAllText(_path, "[{\"id\": \"A\", ");
 
-        var ex = Assert.ThrowsExactly<InvalidOperationException>(() => JsonStore.LoadCoupons(_path));
+        var ex = Assert.ThrowsExactly<FormatException>(() => JsonStore.LoadCoupons(_path));
 
         StringAssert.Contains(ex.Message, _path);
         StringAssert.Contains(ex.Message, "not valid JSON");
+    }
+
+    [TestMethod]
+    public void NullEntry_Loaded_ThrowsClearError()
+    {
+        File.WriteAllText(_path, "[null]");
+
+        Assert.ThrowsExactly<FormatException>(() => JsonStore.LoadCoupons(_path));
     }
 }

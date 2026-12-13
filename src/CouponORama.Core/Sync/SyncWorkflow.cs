@@ -25,8 +25,8 @@ public sealed record SyncPreparation(
     ClipPlan Plan,
     IReadOnlyList<string> Warnings,       // problems the Sync carried on past
     ClipSettings Settings,
-    int ClippedOnAccount,
-    IReadOnlyList<PastPurchase> PastPurchases);                // clipped, unexpired Coupons on the account (what the Clip budget counts)
+    int ClippedOnAccount,                 // clipped, unexpired Coupons on the account (what the Clip budget counts)
+    IReadOnlyList<PastPurchase> PastPurchases);   // empty when Buy Again couldn't be read
 
 public abstract record SyncEvent;
 public sealed record CouponClipped(Coupon Coupon) : SyncEvent;

@@ -11,8 +11,9 @@ public sealed record MeijerSession
 
 public sealed record SessionCookie(string Name, string Value, string Domain, string Path);
 
-/// <summary>A product the owner has bought, from the Buy Again page.</summary>
-/// Buy Again has no brand or Department fields (#17).
+/// <summary>
+/// A product the owner has bought, from the Buy Again page. Buy Again has no brand or Department fields (#17).
+/// </summary>
 public sealed record PastPurchase(string Name, string Upc);
 
 public sealed record ClipResult(bool Success, int Code, string Message);

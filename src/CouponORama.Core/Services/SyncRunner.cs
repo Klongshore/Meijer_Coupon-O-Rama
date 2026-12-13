@@ -13,7 +13,7 @@ public interface ICouponSource
     Task<ClipResult> UnclipAsync(string couponId, CancellationToken ct = default);
 }
 
-/// <summary>The owner's mPerks account. Later tickets add Past purchases and Receipts.</summary>
+/// <summary>The owner's mPerks account. Past purchases are read here; a later ticket adds Receipts.</summary>
 public interface IPurchaseSource
 {
     Task<IReadOnlyList<PastPurchase>> GetPastPurchasesAsync(CancellationToken ct = default);

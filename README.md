@@ -117,7 +117,7 @@ a Department or allow keyword.
 
 Keywords match whole words or phrases only, ignoring capitals (`tide` matches "Tide PODS" but
 not "Tidewater"). Anything else is not clipped. When more Coupons match than can be clipped,
-dollar-off Coupons go before percent-off, then higher value, then sooner expiry.
+bought-brand Coupons go first, then the rest; within each group, dollar-off Coupons go before percent-off, then higher value, then sooner expiry.
 
 ## Settings
 

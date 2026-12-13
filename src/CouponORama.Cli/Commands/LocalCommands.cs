@@ -16,12 +16,17 @@ public static class LocalCommands
         if (args.Contains("--clipped"))
         {
             var clipped = coupons.Where(c => c.Clipped).ToList();
+            var hiddenExpired = args.Contains("--all") ? 0 : wallet.All.Count(c => c.Clipped && c.IsExpired(today));
+            var hint = hiddenExpired == 0 ? ""
+                : $"{hiddenExpired} expired clipped {(hiddenExpired == 1 ? "coupon is" : "coupons are")} hidden; use --all to show {(hiddenExpired == 1 ? "it" : "them")}.";
             if (clipped.Count == 0 && wallet.All.Count > 0)
             {
-                Console.WriteLine("No clipped coupons.");
+                Console.WriteLine(hint == "" ? "No clipped coupons." : "No unexpired clipped coupons. " + hint);
                 return;
             }
-            coupons = clipped;
+            Print(clipped);
+            if (hint != "") Console.WriteLine(hint);
+            return;
         }
         Print(coupons);
     }

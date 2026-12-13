@@ -29,7 +29,8 @@ dotnet run --project src/CouponORama.Cli -- help
   clipped and `sync` exits with code 2, so a scheduled run can't look successful. (Answering `n` at
   the prompt exits 0.) A Sync only ever clips; it never unclips.
 - `list [--clipped|--all]`: show the cached Coupons from the last Sync, soonest expiry first
-  (`--clipped`: only clipped ones; `--all`: include expired ones). No network.
+  (`--clipped`: only clipped ones; `--all`: include expired ones, and `--clipped` says how many
+  expired clipped ones it hides). No network.
 - `search <term>`: find cached Coupons by title, description, or Department
 - `clip <id>` / `unclip <id>`: clip or unclip one Coupon on your mPerks account
 - `savings`: show Potential savings from the Clip log and Redeemed savings from Receipts, this month and all time. No network, no sign-in.

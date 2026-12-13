@@ -30,7 +30,7 @@ dotnet run --project src/CouponORama.Cli -- help
   (`--clipped`: only clipped ones; `--all`: include expired ones). No network.
 - `search <term>`: find cached Coupons by title, description, or Department
 - `clip <id>` / `unclip <id>`: clip or unclip one Coupon on your mPerks account
-- `savings`: show Potential savings from the Clip log, this month and all time. No network, no sign-in.
+- `savings`: show Potential savings from the Clip log and Redeemed savings from Receipts, this month and all time. No network, no sign-in.
 - `help`: show usage
 
 `sync`, `clip` and `unclip` talk to Meijer, so they need Windows and a saved sign-in.
@@ -195,7 +195,22 @@ for this month and for all time. Percent-off Coupons are counted but not given a
 Potential savings
   This month (December 2026)  $42.50 from 31 coupons (+4 percent-off)
   All time                    $310.25 from 212 coupons (+29 percent-off)
+
+Redeemed savings (from receipts)
+  This month (December 2026)  $12.00 on 3 receipts
+  All time                    $85.00 on 21 receipts
+Use rate: 28% this month, 27% all time
+Probably used this month (from receipts; not confirmed):
+  $5.00 off 1  Bounty Paper Towels
+  $1.00 off 1  Sunbeam Giant White Bread
 ```
+
+**Redeemed savings** are exact: they are summed from the mPerks savings on your [Receipts](#receipts).
+The **use rate** is Redeemed ÷ Potential dollars (`–` when Potential is $0). It is a rough gauge: Redeemed is
+grouped by Receipt date and includes percent-off savings, while Potential is grouped by clip date and counts
+dollar-off Coupons only. "Probably used" lists up to
+10 Coupons guessed from this month's Receipts, newest first; it is never confirmed. Once something has
+been clipped but no Receipt has been read, the output says `Redeemed savings (from receipts): none yet.`
 
 ### Receipts
 

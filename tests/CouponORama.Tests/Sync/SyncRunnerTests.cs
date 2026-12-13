@@ -253,6 +253,17 @@ public class SyncRunnerTests
     }
 
     [TestMethod]
+    public async Task ThreeMeijerApiErrorsInARow_Clipped_StillStopAsClipLimit()
+    {
+        var api = new MeijerApiException("Meijer API 400 for api/offers/Clip");
+        Respond(Ok, api, api, api);
+
+        var result = await Runner().ClipAsync(Plan(6));
+
+        Assert.IsTrue(result.StoppedAtLimit);
+    }
+
+    [TestMethod]
     public async Task SignInExpiredMidway_Clipped_MeijerAuthExceptionPropagates()
     {
         Respond(Ok, new MeijerAuthException("Your Meijer sign-in has expired."), Ok);

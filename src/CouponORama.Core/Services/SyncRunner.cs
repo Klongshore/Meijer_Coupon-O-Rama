@@ -1,4 +1,5 @@
 using System.Runtime.ExceptionServices;
+using System.Text.Json;
 using CouponORama.Core.Meijer;
 using CouponORama.Core.Models;
 using CouponORama.Core.Rules;
@@ -104,9 +105,13 @@ public sealed class SyncRunner(ICouponSource source, ClipPacing pacing, SyncEnvi
         {
             return (await source.ClipAsync(couponId, CancellationToken.None), null);
         }
+        catch (Exception ex) when (ex is HttpRequestException or TimeoutException or OperationCanceledException or JsonException)
+        {
+            return (new ClipResult(false, -1, ex.Message), ex);   // the request itself failed
+        }
         catch (Exception ex) when (ex is not MeijerAuthException)
         {
-            return (new ClipResult(false, -1, ex.Message), ex);
+            return (new ClipResult(false, -1, ex.Message), null);   // Meijer answered with an error: a refusal
         }
     }
 

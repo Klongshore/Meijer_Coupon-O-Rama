@@ -22,7 +22,7 @@ public class SyncRunnerTests
         Enumerable.Range(1, count)
             .Select(i => new PlannedClip(
                 new Coupon { Id = i.ToString(), Title = $"Coupon {i}" },
-                new RuleMatch(MatchKind.Department, "dept Dairy")))
+                new RuleMatch(MatchKind.Department, "dept Dairy", "Dairy")))
             .ToList(),
         0, 0, 0);
 

@@ -51,7 +51,7 @@ try
             return 0;
     }
 }
-catch (Exception ex) when (ex is ArgumentException or TimeoutException or InvalidOperationException or KeyNotFoundException or FileNotFoundException or FormatException)
+catch (Exception ex) when (ex is ArgumentException or HttpRequestException or TimeoutException or OperationCanceledException or System.Text.Json.JsonException or InvalidOperationException or KeyNotFoundException or FileNotFoundException or FormatException)
 {
     Console.Error.WriteLine($"Error: {ex.Message}");
     return 1;

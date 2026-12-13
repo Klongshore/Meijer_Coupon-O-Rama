@@ -21,7 +21,7 @@ if (dataIndex >= 0 && dataIndex + 1 < argList.Count)
 
 var sessionPath = new DataFiles(dataPath).Session;
 var today = DateOnly.FromDateTime(DateTime.Today);
-var wallet = new CouponWallet(JsonStore.LoadCoupons(dataPath));
+CouponWallet LoadWallet() => new(JsonStore.LoadCoupons(dataPath));
 var command = argList.FirstOrDefault()?.ToLowerInvariant() ?? "help";
 var rest = argList.Skip(1).ToArray();
 
@@ -30,10 +30,10 @@ try
     switch (command)
     {
         case "list":
-            LocalCommands.List(wallet, rest, today);
+            LocalCommands.List(LoadWallet(), rest, today);
             return 0;
         case "search":
-            LocalCommands.Search(wallet, Require(rest, 0, "search term"), today);
+            LocalCommands.Search(LoadWallet(), Require(rest, 0, "search term"), today);
             return 0;
         case "sync":
             return await MeijerCommands.SyncAsync(dataPath, sessionPath, rest.Contains("--yes"), today);

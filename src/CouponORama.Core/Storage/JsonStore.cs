@@ -13,7 +13,13 @@ public static class JsonStore
         Converters = { new JsonStringEnumConverter() },
     };
 
-    public static List<Coupon> LoadCoupons(string path) => Load<List<Coupon>>(path) ?? [];
+    public static List<Coupon> LoadCoupons(string path)
+    {
+        var coupons = Load<List<Coupon>>(path) ?? [];
+        if (coupons.Any(c => c is null))
+            throw new FormatException($"Could not read {path}: it contains an empty Coupon entry. Fix or delete the file.");
+        return coupons;
+    }
 
     public static void SaveCoupons(string path, IEnumerable<Coupon> coupons) =>
         Save(path, coupons.OrderBy(c => c.Id, StringComparer.OrdinalIgnoreCase).ToList());
@@ -22,8 +28,16 @@ public static class JsonStore
     {
         if (!File.Exists(path))
             return null;
-        using var stream = File.OpenRead(path);
-        return JsonSerializer.Deserialize<T>(stream, Options);
+        try
+        {
+            using var stream = File.OpenRead(path);
+            return JsonSerializer.Deserialize<T>(stream, Options);
+        }
+        catch (JsonException ex)
+        {
+            throw new FormatException(
+                $"Could not read {path}: it is not valid JSON ({ex.Message}). Fix or delete the file.", ex);
+        }
     }
 
     private static void Save<T>(string path, T value)

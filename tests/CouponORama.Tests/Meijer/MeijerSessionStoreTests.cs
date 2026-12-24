@@ -101,6 +101,36 @@ public class MeijerSessionStoreTests
     }
 
     [TestMethod]
+    public void MissingDirectory_SessionSaved_DirectoryIsCreated()
+    {
+        Assert.IsFalse(Directory.Exists(_dir));
+
+        new MeijerSessionStore(_path, ReversingProtector()).Save(SampleSession());
+
+        Assert.IsTrue(File.Exists(_path));
+    }
+
+    [TestMethod]
+    public void SavedSession_SavedAgainWithNewStore_LoadReturnsTheNewOne()
+    {
+        var store = new MeijerSessionStore(_path, ReversingProtector());
+        store.Save(SampleSession());
+
+        store.Save(SampleSession() with { StoreId = 999 });
+
+        Assert.AreEqual(999, store.Load()?.StoreId);
+    }
+
+    [TestMethod]
+    public void SavedSession_Saved_LeavesNoTempFileBehind()
+    {
+        new MeijerSessionStore(_path, ReversingProtector()).Save(SampleSession());
+
+        Assert.IsTrue(File.Exists(_path));
+        Assert.IsFalse(File.Exists(_path + ".tmp"));
+    }
+
+    [TestMethod]
     public void SavedSession_Deleted_LoadsAsNull()
     {
         var store = new MeijerSessionStore(_path, ReversingProtector());

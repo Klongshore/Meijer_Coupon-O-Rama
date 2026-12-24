@@ -57,7 +57,8 @@ public static class EdgeLogin
         };
 
         var page = await context.NewPageAsync();
-        await page.GotoAsync(CouponsUrl);
+        // Don't wait for the full load: a slow page shouldn't end login before the owner can sign in.
+        await page.GotoAsync(CouponsUrl, new() { WaitUntil = WaitUntilState.Commit });
         Console.WriteLine("Sign in to Meijer in the Edge window that just opened. Waiting for you to finish…");
 
         var storeId = await WaitForStoreIdAsync(page, timeout);
@@ -65,7 +66,7 @@ public static class EdgeLogin
         if (!keySeen.Task.IsCompleted)
         {
             var keyWait = Task.Delay(KeyWait);
-            await page.GotoAsync(CouponsUrl, new() { Timeout = (float)KeyWait.TotalMilliseconds });
+            await page.GotoAsync(CouponsUrl, new() { WaitUntil = WaitUntilState.Commit, Timeout = (float)KeyWait.TotalMilliseconds });
             await Task.WhenAny(keySeen.Task, keyWait);
         }
         var subscriptionKey = keySeen.Task.IsCompleted

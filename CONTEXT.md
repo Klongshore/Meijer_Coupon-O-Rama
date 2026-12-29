@@ -55,7 +55,7 @@ _Avoid_: Dry run, plan
 ### Purchases
 
 **Past purchase**:
-A product the owner has bought at Meijer, as listed on the mPerks account's Buy Again page. A Coupon for a Past purchase's brand is clipped unless a block Keyword rules it out, and ranks above every other Coupon.
+A product the owner has bought at Meijer, as shown by the mPerks account's Buy Again page or by a Receipt. A Coupon for a Past purchase's brand is clipped unless a block Keyword rules it out, and ranks above every other Coupon.
 _Avoid_: Order history, favorite
 
 **Store brand**:
@@ -63,7 +63,7 @@ Meijer's own product labels, such as Meijer, True Goodness, Purple Cow and Frede
 _Avoid_: Private label, generic, house brand
 
 **Receipt**:
-Meijer's digital record of one shopping trip on the mPerks account, listing the items bought and any mPerks savings. Only Receipts from the last 45 days are read.
+Meijer's digital record of one shopping trip on the mPerks account, listing the items bought and any mPerks savings. Each Receipt is read only once.
 _Avoid_: Transaction, order, trip
 
 ### Savings

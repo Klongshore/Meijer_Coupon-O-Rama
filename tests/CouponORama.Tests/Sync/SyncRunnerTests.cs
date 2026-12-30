@@ -71,16 +71,26 @@ public class SyncRunnerTests
     }
 
     [TestMethod]
-    public async Task ThirdRefusalSaysClipLimit_Clipped_StopsThereWithRemainingNotAttempted()
+    public async Task RefusalMentionsLimit_Clipped_RunContinues()
     {
-        // Only 2 refusals in a row, so only the "limit" wording can stop it.
-        Respond(Refused, Ok, Refused, new ClipResult(false, 12, "Clip LIMIT reached"));
+        Respond(Refused, Ok, Refused, new ClipResult(false, 12, "Invalid coupon limit per household"), Ok, Ok);
 
         var result = await Runner().ClipAsync(Plan(6));
 
-        CollectionAssert.AreEqual(new[] { "1", "2", "3", "4" }, _attempted);
-        Assert.IsTrue(result.StoppedAtLimit);
-        Assert.AreEqual(2, result.NotAttempted);
+        Assert.HasCount(6, _attempted);
+        Assert.IsFalse(result.StoppedAtLimit);
+        Assert.AreEqual(0, result.NotAttempted);
+    }
+
+    [TestMethod]
+    public async Task ApiErrorMentionsRateLimit_Clipped_RunContinues()
+    {
+        Respond(Ok, new MeijerApiException("Meijer API 429 for api/offers/Clip: rate limit exceeded"), Ok);
+
+        var result = await Runner().ClipAsync(Plan(3));
+
+        Assert.HasCount(3, _attempted);
+        Assert.IsFalse(result.StoppedAtLimit);
     }
 
     [TestMethod]
@@ -211,11 +221,12 @@ public class SyncRunnerTests
     [TestMethod]
     public async Task StoppedAtLimit_Clipped_DoesNotWaitAfterLastAttempt()
     {
-        Respond(Ok, new ClipResult(false, 12, "limit"));
+        Respond(Ok, Refused, Refused, Refused);
 
-        await Runner().ClipAsync(Plan(5));
+        var result = await Runner().ClipAsync(Plan(5));
 
-        Assert.HasCount(1, _delays);
+        Assert.IsTrue(result.StoppedAtLimit);
+        Assert.HasCount(3, _delays);
     }
 
     [TestMethod]

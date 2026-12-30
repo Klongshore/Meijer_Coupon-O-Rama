@@ -90,7 +90,7 @@ public sealed class SyncRunner(ICouponSource source, ClipPacing pacing, SyncEnvi
             }
             failuresInARow = 0;
             refusalsInARow = result.Success ? 0 : refusalsInARow + 1;
-            if (IsClipLimit(result) || refusalsInARow >= RefusalsInARowForLimit)
+            if (refusalsInARow >= RefusalsInARowForLimit)
                 return new ClipRunResult(outcomes, plan.ToClip.Count - outcomes.Count, true);
         }
         // (a cancel during the last Clip leaves nothing to skip, so the run counts as complete)
@@ -114,7 +114,4 @@ public sealed class SyncRunner(ICouponSource source, ClipPacing pacing, SyncEnvi
             return (new ClipResult(false, -1, ex.Message), null);   // Meijer answered with an error: a refusal
         }
     }
-
-    private static bool IsClipLimit(ClipResult result) =>
-        !result.Success && result.Message.Contains("limit", StringComparison.OrdinalIgnoreCase);
 }

@@ -237,6 +237,9 @@ public static class MeijerCommands
 
         public Task<Receipt> GetReceiptAsync(string id, CancellationToken ct = default) => inner.GetReceiptAsync(id, ct);
 
+        public Task<IReadOnlyList<PastPurchase>> LookUpProductsAsync(IReadOnlyList<string> upcs, CancellationToken ct = default) =>
+            inner.LookUpProductsAsync(upcs, ct);
+
         public Task<ClipResult> ClipAsync(string couponId, CancellationToken ct = default) => inner.ClipAsync(couponId, ct);
         public Task<ClipResult> UnclipAsync(string couponId, CancellationToken ct = default) => inner.UnclipAsync(couponId, ct);
     }

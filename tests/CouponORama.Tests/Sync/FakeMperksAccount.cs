@@ -15,6 +15,9 @@ public sealed class FakeMperksAccount : IMperksAccount
     public Exception? PastPurchasesError { get; set; }
     public Dictionary<string, Receipt> Receipts { get; } = [];
     public Exception? ReceiptsError { get; set; }
+    /// <summary>UPC → full product name. Missing UPC → Meijer doesn't know it.</summary>
+    public Dictionary<string, string> Products { get; } = [];
+    public Exception? ProductsError { get; set; }
     public List<string> Clipped { get; } = [];
     /// <summary>Every call in order, e.g. "GetCoupons", "Clip 1".</summary>
     public List<string> Calls { get; } = [];
@@ -38,6 +41,14 @@ public sealed class FakeMperksAccount : IMperksAccount
 
     public Task<Receipt> GetReceiptAsync(string id, CancellationToken ct = default)
     { Calls.Add($"GetReceipt {id}"); return Task.FromResult(Receipts[id]); }
+
+    public Task<IReadOnlyList<PastPurchase>> LookUpProductsAsync(IReadOnlyList<string> upcs, CancellationToken ct = default)
+    {
+        Calls.Add($"LookUp {string.Join(",", upcs)}");
+        if (ProductsError is not null) return Task.FromException<IReadOnlyList<PastPurchase>>(ProductsError);
+        return Task.FromResult<IReadOnlyList<PastPurchase>>(
+            upcs.Where(Products.ContainsKey).Select(upc => new PastPurchase(Products[upc], upc)).ToList());
+    }
 
     public Task<ClipResult> ClipAsync(string id, CancellationToken ct = default)
     {

@@ -85,11 +85,14 @@ public sealed class MeijerClient(HttpClient http, MeijerSession session, TimePro
 
     /// <summary>
     /// Reads the owner's Past purchases from the Buy Again page (read-only): the UPC list from the page, then
-    /// product names from GraphQL, 20 UPCs at a time. Never logs the page body (it holds the customer id).
+    /// product names from GraphQL. Never logs the page body (it holds the customer id).
     /// </summary>
-    public async Task<IReadOnlyList<PastPurchase>> GetPastPurchasesAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyList<PastPurchase>> GetPastPurchasesAsync(CancellationToken ct = default) =>
+        await LookUpProductsAsync(await GetBuyAgainUpcsAsync(ct), ct);
+
+    /// <summary>Looks up full product names from GraphQL, 20 UPCs at a time. UPCs Meijer doesn't know are left out.</summary>
+    public async Task<IReadOnlyList<PastPurchase>> LookUpProductsAsync(IReadOnlyList<string> upcs, CancellationToken ct = default)
     {
-        var upcs = await GetBuyAgainUpcsAsync(ct);
         var purchases = new List<PastPurchase>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
 

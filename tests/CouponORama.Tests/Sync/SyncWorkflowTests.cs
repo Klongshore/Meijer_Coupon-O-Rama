@@ -619,4 +619,203 @@ public class SyncWorkflowTests
 
         Assert.IsEmpty(ReceiptLogStore.Load(_folder.Files.Receipts).Single(r => r.ReceiptId == "R-1").ProbableCouponIds);
     }
+
+    private static Receipt ItemsReceipt(string id, string date, params ReceiptItem[] items) =>
+        new(id, DateOnly.Parse(date), 999, items, []);
+
+    private static PurchaseRecord Purchase(string receiptId, string date, string upc, string receiptName,
+        string productName, ProductLookup lookup) => new(receiptId, DateOnly.Parse(date), upc, receiptName, productName, lookup);
+
+    private List<PurchaseRecord> Purchases() => PurchaseLogStore.Load(_folder.Files.Purchases).ToList();
+
+    private bool LookedUp => _account.Calls.Any(c => c.StartsWith("LookUp", StringComparison.Ordinal));
+
+    [TestMethod]
+    public async Task ReceiptWithoutItems_Prepare_SavesOnePlaceholderRowAndLooksNothingUp()
+    {
+        GivenDairyRules();
+        _account.Receipts["R-1"] = ItemsReceipt("R-1", "2026-12-10");
+
+        await _workflow.PrepareAsync();
+
+        CollectionAssert.AreEqual(
+            new[] { Purchase("R-1", "2026-12-10", "", "", "", ProductLookup.Unknown) }, Purchases());
+        Assert.IsFalse(LookedUp);
+    }
+
+    [TestMethod]
+    public async Task ItemsWithoutUpc_Prepare_SavesOneUnknownRowPerName()
+    {
+        GivenDairyRules();
+        _account.Receipts["R-1"] = ItemsReceipt("R-1", "2026-12-10",
+            new(null, "APPLES"), new(null, "PEARS"), new(null, "APPLES"));
+
+        await _workflow.PrepareAsync();
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                Purchase("R-1", "2026-12-10", "", "APPLES", "", ProductLookup.Unknown),
+                Purchase("R-1", "2026-12-10", "", "PEARS", "", ProductLookup.Unknown),
+            },
+            Purchases());
+        Assert.IsFalse(LookedUp);
+    }
+
+    [TestMethod]
+    public async Task ReceiptItemsSavedButReceiptNotRecorded_Prepare_DoesNotDuplicateItems()
+    {
+        GivenDairyRules();
+        var saved = Purchase("R-1", "2026-12-10", "", "APPLES", "", ProductLookup.Unknown);
+        PurchaseLogStore.Append(_folder.Files.Purchases, [saved]);
+        _account.Receipts["R-1"] = ItemsReceipt("R-1", "2026-12-10", new ReceiptItem(null, "APPLES"));
+
+        await _workflow.PrepareAsync();
+
+        CollectionAssert.AreEqual(new[] { saved }, Purchases());
+        Assert.AreEqual("R-1", ReceiptLogStore.Load(_folder.Files.Receipts).Single().ReceiptId);
+    }
+
+    private static readonly ReceiptItem Bread = new("1110000001", "SUNBEAM BREAD");
+    private static readonly ReceiptItem Milk = new("1110000002", "MILK");
+    private const string BreadName = "Sunbeam Giant White Bread, 22 oz.";
+
+    [TestMethod]
+    public async Task TwoKnownUpcs_Prepare_SavesFullNames()
+    {
+        GivenDairyRules();
+        _account.Receipts["R-1"] = ItemsReceipt("R-1", "2026-12-10", Bread, Milk);
+        _account.Products["1110000001"] = BreadName;
+        _account.Products["1110000002"] = "Reiter Dairy Milk 2%";
+
+        await _workflow.PrepareAsync();
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                Purchase("R-1", "2026-12-10", "1110000001", "SUNBEAM BREAD", BreadName, ProductLookup.Found),
+                Purchase("R-1", "2026-12-10", "1110000002", "MILK", "Reiter Dairy Milk 2%", ProductLookup.Found),
+            },
+            Purchases());
+    }
+
+    [TestMethod]
+    public async Task UpcMeijerDoesNotKnow_PreparedTwice_IsUnknownAndLookedUpOnce()
+    {
+        GivenDairyRules();
+        _account.Receipts["R-1"] = ItemsReceipt("R-1", "2026-12-10", Milk);
+
+        await _workflow.PrepareAsync();
+        await _workflow.PrepareAsync();
+
+        CollectionAssert.AreEqual(
+            new[] { Purchase("R-1", "2026-12-10", "1110000002", "MILK", "", ProductLookup.Unknown) }, Purchases());
+        Assert.HasCount(1, _account.Calls.Where(c => c == "LookUp 1110000002").ToList());
+    }
+
+    [TestMethod]
+    public async Task ProductLookupError_Prepare_WarnsLeavesRowsPendingAndStillPlansCoupons()
+    {
+        GivenDairyRules();
+        _account.Coupons.Add(Dairy("1", 1m));
+        _account.Receipts["R-1"] = ItemsReceipt("R-1", "2026-12-10", Bread);
+        _account.ProductsError = new MeijerApiException("boom");
+
+        var prep = await _workflow.PrepareAsync();
+
+        CollectionAssert.AreEqual(
+            new[] { "Couldn't look up product names (boom); will try again next time." }, prep.Warnings.ToList());
+        Assert.AreEqual(ProductLookup.Pending, Purchases().Single().Lookup);
+        Assert.HasCount(1, prep.Plan.ToClip);
+    }
+
+    [TestMethod]
+    public async Task ProductLookupErrorCleared_PreparedAgain_FindsNamesWithoutRefetchingTheReceipt()
+    {
+        GivenDairyRules();
+        _account.Receipts["R-1"] = ItemsReceipt("R-1", "2026-12-10", Bread);
+        _account.Products["1110000001"] = BreadName;
+        _account.ProductsError = new MeijerApiException("boom");
+        await _workflow.PrepareAsync();
+
+        _account.ProductsError = null;
+        await _workflow.PrepareAsync();
+
+        CollectionAssert.AreEqual(
+            new[] { Purchase("R-1", "2026-12-10", "1110000001", "SUNBEAM BREAD", BreadName, ProductLookup.Found) }, Purchases());
+        Assert.HasCount(1, _account.Calls.Where(c => c == "GetReceipt R-1").ToList());
+    }
+
+    [TestMethod]
+    public async Task ReceiptsErrorWithPendingUpc_Prepare_StillLooksUpNames()
+    {
+        GivenDairyRules();
+        PurchaseLogStore.Append(_folder.Files.Purchases,
+            [Purchase("R-0", "2026-12-01", "1110000001", "SUNBEAM BREAD", "", ProductLookup.Pending)]);
+        _account.Products["1110000001"] = BreadName;
+        _account.ReceiptsError = new MeijerApiException("boom");
+
+        await _workflow.PrepareAsync();
+
+        Assert.AreEqual(BreadName, Purchases().Single().ProductName);
+    }
+
+    [TestMethod]
+    public async Task SameUpcTwiceOnReceipt_Prepare_SavesOneRow()
+    {
+        GivenDairyRules();
+        _account.Receipts["R-1"] = ItemsReceipt("R-1", "2026-12-10", Bread, Bread);
+
+        await _workflow.PrepareAsync();
+
+        Assert.AreEqual("1110000001", Purchases().Single().Upc);
+    }
+
+    [TestMethod]
+    public async Task UpcFoundOnOlderReceipt_Prepare_CopiesNameWithoutLookup()
+    {
+        GivenDairyRules();
+        var older = Purchase("R-0", "2026-12-01", "1110000001", "SUNBEAM BREAD", BreadName, ProductLookup.Found);
+        PurchaseLogStore.Append(_folder.Files.Purchases, [older]);
+        _account.Receipts["R-1"] = ItemsReceipt("R-1", "2026-12-10", Bread);
+
+        await _workflow.PrepareAsync();
+
+        CollectionAssert.AreEqual(
+            new[] { older, Purchase("R-1", "2026-12-10", "1110000001", "SUNBEAM BREAD", BreadName, ProductLookup.Found) },
+            Purchases());
+        Assert.IsFalse(LookedUp);
+    }
+
+    [TestMethod]
+    public async Task SecondBatchFails_Prepare_KeepsNamesFromTheFirstBatch()
+    {
+        GivenDairyRules();
+        var upcs = Enumerable.Range(1, 25).Select(i => $"11100000{i:00}").ToList();
+        PurchaseLogStore.Append(_folder.Files.Purchases,
+            upcs.Select(u => Purchase("R-0", "2026-12-01", u, "ITEM", "", ProductLookup.Pending)).ToList());
+        foreach (var upc in upcs) _account.Products[upc] = $"Brand Product {upc}";
+        // The pause before each batch is the moment to break the lookup after the first one.
+        var env = new SyncEnvironment(TimeProvider.System, () => 0.5, (_, _) =>
+        {
+            if (LookedUp) _account.ProductsError = new HttpRequestException("offline");
+            return Task.CompletedTask;
+        });
+
+        await new SyncWorkflow(_account, _folder.Files, env).PrepareAsync();
+
+        var states = Purchases().Select(p => p.Lookup).ToList();
+        CollectionAssert.AreEqual(Enumerable.Repeat(ProductLookup.Found, 20).ToList(), states.Take(20).ToList());
+        CollectionAssert.AreEqual(Enumerable.Repeat(ProductLookup.Pending, 5).ToList(), states.Skip(20).ToList());
+    }
+
+    [TestMethod]
+    public async Task ProductLookupAuthError_Prepare_Throws()
+    {
+        GivenDairyRules();
+        _account.Receipts["R-1"] = ItemsReceipt("R-1", "2026-12-10", Bread);
+        _account.ProductsError = new MeijerAuthException("expired");
+
+        await Assert.ThrowsExactlyAsync<MeijerAuthException>(() => _workflow.PrepareAsync());
+    }
 }

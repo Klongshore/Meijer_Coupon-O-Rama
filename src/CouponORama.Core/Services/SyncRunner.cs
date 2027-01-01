@@ -28,7 +28,14 @@ public interface IReceiptSource
     Task<Receipt> GetReceiptAsync(string id, CancellationToken ct = default);
 }
 
-public interface IMperksAccount : ICouponSource, IPurchaseSource, IReceiptSource { }
+/// <summary>Meijer's product names.</summary>
+public interface IProductSource
+{
+    /// <summary>Full names for UPCs. UPCs Meijer doesn't know are left out of the result.</summary>
+    Task<IReadOnlyList<PastPurchase>> LookUpProductsAsync(IReadOnlyList<string> upcs, CancellationToken ct = default);
+}
+
+public interface IMperksAccount : ICouponSource, IPurchaseSource, IReceiptSource, IProductSource { }
 
 public sealed record ClipOutcome(PlannedClip Planned, ClipResult Result);
 

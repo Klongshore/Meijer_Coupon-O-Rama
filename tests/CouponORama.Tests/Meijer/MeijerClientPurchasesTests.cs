@@ -76,6 +76,33 @@ public class MeijerClientPurchasesTests
     }
 
     [TestMethod]
+    public async Task TwentyFiveUpcs_ProductsLookedUp_TwoGraphQlCallsOfTwentyThenFive()
+    {
+        var upcs = Enumerable.Range(1, 25).Select(i => $"u{i:00}").ToList();
+        var fake = new MeijerApiFake().WithToken()
+            .RespondJson(MeijerApiFake.GraphQlPath, Products(upcs.Take(20)))
+            .RespondJson(MeijerApiFake.GraphQlPath, Products(upcs.Skip(20)));
+
+        var products = await fake.CreateClient().LookUpProductsAsync(upcs);
+
+        var sizes = fake.To(MeijerApiFake.GraphQlPath)
+            .Select(r => r.Json.GetProperty("variables").GetProperty("upcs").GetArrayLength()).ToList();
+        CollectionAssert.AreEqual(new[] { 20, 5 }, sizes);
+        CollectionAssert.AreEqual(upcs, products.Select(p => p.Upc).ToList());
+    }
+
+    [TestMethod]
+    public async Task NoUpcs_ProductsLookedUp_MakesNoRequest()
+    {
+        var fake = new MeijerApiFake().WithToken();
+
+        var products = await fake.CreateClient().LookUpProductsAsync([]);
+
+        Assert.IsEmpty(products);
+        Assert.IsEmpty(fake.To(MeijerApiFake.GraphQlPath));
+    }
+
+    [TestMethod]
     public async Task PageWithoutUpcsQuery_PastPurchasesFetched_ThrowsApiException()
     {
         var fake = new MeijerApiFake().WithToken()

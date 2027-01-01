@@ -45,7 +45,9 @@ public sealed class SyncWorkflow(IMperksAccount account, DataFiles files, SyncEn
         var rules = ClipRulesStore.Load(files.Rules) ?? throw new ClipRulesMissingException(files.Rules);
         var settings = ClipSettingsStore.Load(files.Settings);
         var warnings = new List<string>();
-        var receiptCheck = await new ReceiptReader(account, files, env).ReadReceiptsAsync(settings, warnings, ct);
+        var receiptReader = new ReceiptReader(account, files, env);
+        var receiptCheck = await receiptReader.ReadReceiptsAsync(settings, warnings, ct);
+        await receiptReader.LookUpNamesAsync(settings, warnings, ct);
 
         var coupons = await account.GetCouponsAsync(ct);
         JsonStore.SaveCoupons(files.Coupons, coupons);

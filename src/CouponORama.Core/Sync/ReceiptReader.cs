@@ -10,6 +10,7 @@ namespace CouponORama.Core.Sync;
 public sealed class ReceiptReader(IMperksAccount account, DataFiles files, SyncEnvironment env)
 {
     private const int ReceiptWindowDays = 45;
+    private const int NamesPerLookup = 20;
 
     /// <summary>Reads each new Receipt from the last 45 days once, recording its mPerks savings and items.</summary>
     public async Task<ReceiptCheck> ReadReceiptsAsync(ClipSettings settings, List<string> warnings, CancellationToken ct)
@@ -53,6 +54,50 @@ public sealed class ReceiptReader(IMperksAccount account, DataFiles files, SyncE
             warnings.Add($"Couldn't read your receipts ({ex.Message}); savings may be incomplete.");
         }
         return new ReceiptCheck(count, total);
+    }
+
+    /// <summary>
+    /// Fills in the full product names still pending in purchases.csv. A UPC already looked up is never
+    /// looked up again; if a request fails, the rest stay pending for next time.
+    /// </summary>
+    public async Task LookUpNamesAsync(ClipSettings settings, List<string> warnings, CancellationToken ct)
+    {
+        var purchases = PurchaseLogStore.Load(files.Purchases).ToList();
+        if (!purchases.Any(IsPending)) return;
+
+        var settled = new Dictionary<string, PurchaseRecord>(StringComparer.Ordinal);
+        foreach (var purchase in purchases.Where(p => !IsPending(p) && p.Upc.Length > 0)) settled.TryAdd(purchase.Upc, purchase);
+        if (purchases.Any(p => IsPending(p) && settled.ContainsKey(p.Upc)))
+            FillIn(upc => settled.TryGetValue(upc, out var known) ? (known.ProductName, known.Lookup) : null);
+
+        var upcs = purchases.Where(IsPending).Select(p => p.Upc).Distinct(StringComparer.Ordinal).ToList();
+        try
+        {
+            foreach (var batch in upcs.Chunk(NamesPerLookup))
+            {
+                await env.Delay(ClipPacing.From(settings).Pause(env.Random()), ct);
+                var names = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var product in await account.LookUpProductsAsync(batch, ct)) names.TryAdd(product.Upc, product.Name);
+                // Saved after each batch, so finished batches survive a later failure.
+                FillIn(upc => !batch.Contains(upc) ? null
+                    : names.TryGetValue(upc, out var name) ? (name, ProductLookup.Found) : ("", ProductLookup.Unknown));
+            }
+        }
+        catch (Exception ex) when (ex is MeijerApiException or HttpRequestException)
+        {
+            warnings.Add($"Couldn't look up product names ({ex.Message}); will try again next time.");
+        }
+
+        static bool IsPending(PurchaseRecord purchase) => purchase.Lookup == ProductLookup.Pending;
+
+        // Applies the result for each pending UPC that has one (null = still pending), then saves.
+        void FillIn(Func<string, (string Name, ProductLookup Lookup)?> resultFor)
+        {
+            purchases = purchases
+                .Select(p => IsPending(p) && resultFor(p.Upc) is { } result ? p with { ProductName = result.Name, Lookup = result.Lookup } : p)
+                .ToList();
+            PurchaseLogStore.ReplaceAll(files.Purchases, purchases);
+        }
     }
 
     /// <summary>Records one Receipt and its items, and returns its total mPerks savings.</summary>

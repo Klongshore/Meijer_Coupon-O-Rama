@@ -237,6 +237,22 @@ Receipt's day and not expired, whose text shares a word (4+ letters) with an ite
 It only guesses when exactly one Coupon fits, never matches a Coupon twice, and never confirms the
 guess, so "probably used" can be wrong. Totals always come from the Receipt.
 
+The Sync also saves the items on each new Receipt in `purchases.csv`, in the same folder, and looks up their
+full product names from Meijer by UPC. **This file is an unencrypted list of what you buy, so keep it
+private.** Prices are not stored.
+
+| Column | Meaning |
+|---|---|
+| `receiptId` | The same opaque Receipt id as in `receipts.csv` |
+| `date` | Day of the shopping trip, `yyyy-MM-dd` |
+| `upc` | The product's UPC; blank when the Receipt shows none |
+| `receiptName` | The short name printed on the Receipt |
+| `productName` | The full product name from Meijer; blank unless `lookup` is `found` |
+| `lookup` | `found`; `pending` (not looked up yet, or the request failed, so the next Sync tries again); or `unknown` (Meijer doesn't know the UPC, or the item has none) |
+
+Each product is listed once per Receipt, however many you bought. A Receipt with no items gets one row with
+a blank `upc` and `receiptName`. Receipts already in `receipts.csv` are not read again to add their items.
+
 ## How it talks to Meijer
 
 Meijer has no public mPerks API, so `MeijerClient` (in `src/CouponORama.Core/Meijer/`) calls the

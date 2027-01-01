@@ -619,4 +619,60 @@ public class SyncWorkflowTests
 
         Assert.IsEmpty(ReceiptLogStore.Load(_folder.Files.Receipts).Single(r => r.ReceiptId == "R-1").ProbableCouponIds);
     }
+
+    private static Receipt ItemsReceipt(string id, string date, params ReceiptItem[] items) =>
+        new(id, DateOnly.Parse(date), 999, items, []);
+
+    private static PurchaseRecord Purchase(string receiptId, string date, string upc, string receiptName,
+        string productName, ProductLookup lookup) => new(receiptId, DateOnly.Parse(date), upc, receiptName, productName, lookup);
+
+    private List<PurchaseRecord> Purchases() => PurchaseLogStore.Load(_folder.Files.Purchases).ToList();
+
+    private bool LookedUp => _account.Calls.Any(c => c.StartsWith("LookUp", StringComparison.Ordinal));
+
+    [TestMethod]
+    public async Task ReceiptWithoutItems_Prepare_SavesOnePlaceholderRowAndLooksNothingUp()
+    {
+        GivenDairyRules();
+        _account.Receipts["R-1"] = ItemsReceipt("R-1", "2026-12-10");
+
+        await _workflow.PrepareAsync();
+
+        CollectionAssert.AreEqual(
+            new[] { Purchase("R-1", "2026-12-10", "", "", "", ProductLookup.Unknown) }, Purchases());
+        Assert.IsFalse(LookedUp);
+    }
+
+    [TestMethod]
+    public async Task ItemsWithoutUpc_Prepare_SavesOneUnknownRowPerName()
+    {
+        GivenDairyRules();
+        _account.Receipts["R-1"] = ItemsReceipt("R-1", "2026-12-10",
+            new(null, "APPLES"), new(null, "PEARS"), new(null, "APPLES"));
+
+        await _workflow.PrepareAsync();
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                Purchase("R-1", "2026-12-10", "", "APPLES", "", ProductLookup.Unknown),
+                Purchase("R-1", "2026-12-10", "", "PEARS", "", ProductLookup.Unknown),
+            },
+            Purchases());
+        Assert.IsFalse(LookedUp);
+    }
+
+    [TestMethod]
+    public async Task ReceiptItemsSavedButReceiptNotRecorded_Prepare_DoesNotDuplicateItems()
+    {
+        GivenDairyRules();
+        var saved = Purchase("R-1", "2026-12-10", "", "APPLES", "", ProductLookup.Unknown);
+        PurchaseLogStore.Append(_folder.Files.Purchases, [saved]);
+        _account.Receipts["R-1"] = ItemsReceipt("R-1", "2026-12-10", new ReceiptItem(null, "APPLES"));
+
+        await _workflow.PrepareAsync();
+
+        CollectionAssert.AreEqual(new[] { saved }, Purchases());
+        Assert.AreEqual("R-1", ReceiptLogStore.Load(_folder.Files.Receipts).Single().ReceiptId);
+    }
 }

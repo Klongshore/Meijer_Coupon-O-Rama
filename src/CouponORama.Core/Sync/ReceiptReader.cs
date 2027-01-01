@@ -6,12 +6,12 @@ using CouponORama.Core.Storage;
 
 namespace CouponORama.Core.Sync;
 
-/// <summary>Reads Receipts and records their mPerks savings.</summary>
+/// <summary>Reads Receipts and records their mPerks savings and items.</summary>
 public sealed class ReceiptReader(IMperksAccount account, DataFiles files, SyncEnvironment env)
 {
     private const int ReceiptWindowDays = 45;
 
-    /// <summary>Reads each new Receipt from the last 45 days once, recording its mPerks savings.</summary>
+    /// <summary>Reads each new Receipt from the last 45 days once, recording its mPerks savings and items.</summary>
     public async Task<ReceiptCheck> ReadReceiptsAsync(ClipSettings settings, List<string> warnings, CancellationToken ct)
     {
         var count = 0;
@@ -21,6 +21,7 @@ public sealed class ReceiptReader(IMperksAccount account, DataFiles files, SyncE
             var existing = ReceiptLogStore.Load(files.Receipts);
             var known = existing.Select(r => r.ReceiptId).ToHashSet(StringComparer.Ordinal);
             var alreadyMatched = existing.SelectMany(r => r.ProbableCouponIds).ToHashSet(StringComparer.Ordinal);
+            var itemsSaved = PurchaseLogStore.Load(files.Purchases).Select(p => p.ReceiptId).ToHashSet(StringComparer.Ordinal);
             var newIds = (await account.ListReceiptIdsAsync(env.Today.AddDays(-ReceiptWindowDays), ct))
                 .Where(id => !known.Contains(id))
                 .Distinct(StringComparer.Ordinal)
@@ -42,7 +43,7 @@ public sealed class ReceiptReader(IMperksAccount account, DataFiles files, SyncE
                 var clipLog = fetched.Count > 0 ? ClipLogStore.Load(files.ClipLog) : [];
                 foreach (var receipt in fetched.OrderBy(r => r.Date).ThenBy(r => r.Id, StringComparer.Ordinal))
                 {
-                    total += Save(receipt, clipLog, alreadyMatched);
+                    total += Save(receipt, clipLog, alreadyMatched, itemsSaved);
                     count++;
                 }
             }
@@ -54,13 +55,31 @@ public sealed class ReceiptReader(IMperksAccount account, DataFiles files, SyncE
         return new ReceiptCheck(count, total);
     }
 
-    /// <summary>Records one Receipt and returns its total mPerks savings.</summary>
-    private decimal Save(Receipt receipt, IReadOnlyList<ClipLogEntry> clipLog, HashSet<string> alreadyMatched)
+    /// <summary>Records one Receipt and its items, and returns its total mPerks savings.</summary>
+    private decimal Save(Receipt receipt, IReadOnlyList<ClipLogEntry> clipLog, HashSet<string> alreadyMatched, HashSet<string> itemsSaved)
     {
+        // Items first: a crash before the Receipt is recorded then only means reading it again, never losing its items.
+        if (itemsSaved.Add(receipt.Id)) PurchaseLogStore.Append(files.Purchases, PurchasesOn(receipt));
+
         var sum = receipt.MperksSavings.Sum();
         var probable = RedemptionMatcher.Match(receipt, clipLog, alreadyMatched).OfType<string>().ToList();
         ReceiptLogStore.Append(files.Receipts,
             new ReceiptRecord(receipt.Id, receipt.Date, receipt.StoreNumber, sum, receipt.MperksSavings, probable));
         return sum;
+    }
+
+    /// <summary>
+    /// One row per distinct UPC, or per distinct name for items with no UPC. A Receipt with no items gets one
+    /// row with a blank UPC and name, which marks it as read.
+    /// </summary>
+    private static List<PurchaseRecord> PurchasesOn(Receipt receipt)
+    {
+        var rows = receipt.Items
+            .DistinctBy(item => string.IsNullOrWhiteSpace(item.Upc) ? (Upc: "", item.Name) : (Upc: item.Upc, Name: ""))
+            .Select(item => string.IsNullOrWhiteSpace(item.Upc)
+                ? new PurchaseRecord(receipt.Id, receipt.Date, "", item.Name, "", ProductLookup.Unknown)
+                : new PurchaseRecord(receipt.Id, receipt.Date, item.Upc, item.Name, "", ProductLookup.Pending))
+            .ToList();
+        return rows.Count > 0 ? rows : [new PurchaseRecord(receipt.Id, receipt.Date, "", "", "", ProductLookup.Unknown)];
     }
 }

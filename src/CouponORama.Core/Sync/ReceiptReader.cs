@@ -10,6 +10,7 @@ namespace CouponORama.Core.Sync;
 public sealed class ReceiptReader(IMperksAccount account, DataFiles files, SyncEnvironment env)
 {
     private const int ReceiptWindowDays = 45;
+    /// <summary>At most MeijerClient's UPCs per request, so each batch is one request with a pause before it.</summary>
     private const int NamesPerLookup = 20;
 
     /// <summary>Reads each new Receipt from the last 45 days once, recording its mPerks savings and items.</summary>
@@ -68,7 +69,7 @@ public sealed class ReceiptReader(IMperksAccount account, DataFiles files, SyncE
         var settled = new Dictionary<string, PurchaseRecord>(StringComparer.Ordinal);
         foreach (var purchase in purchases.Where(p => !IsPending(p) && p.Upc.Length > 0)) settled.TryAdd(purchase.Upc, purchase);
         if (purchases.Any(p => IsPending(p) && settled.ContainsKey(p.Upc)))
-            FillIn(upc => settled.TryGetValue(upc, out var known) ? (known.ProductName, known.Lookup) : null);
+            FillInAndSave(upc => settled.TryGetValue(upc, out var known) ? (known.ProductName, known.Lookup) : null);
 
         var upcs = purchases.Where(IsPending).Select(p => p.Upc).Distinct(StringComparer.Ordinal).ToList();
         try
@@ -79,7 +80,7 @@ public sealed class ReceiptReader(IMperksAccount account, DataFiles files, SyncE
                 var names = new Dictionary<string, string>(StringComparer.Ordinal);
                 foreach (var product in await account.LookUpProductsAsync(batch, ct)) names.TryAdd(product.Upc, product.Name);
                 // Saved after each batch, so finished batches survive a later failure.
-                FillIn(upc => !batch.Contains(upc) ? null
+                FillInAndSave(upc => !batch.Contains(upc) ? null
                     : names.TryGetValue(upc, out var name) ? (name, ProductLookup.Found) : ("", ProductLookup.Unknown));
             }
         }
@@ -91,7 +92,7 @@ public sealed class ReceiptReader(IMperksAccount account, DataFiles files, SyncE
         static bool IsPending(PurchaseRecord purchase) => purchase.Lookup == ProductLookup.Pending;
 
         // Applies the result for each pending UPC that has one (null = still pending), then saves.
-        void FillIn(Func<string, (string Name, ProductLookup Lookup)?> resultFor)
+        void FillInAndSave(Func<string, (string Name, ProductLookup Lookup)?> resultFor)
         {
             purchases = purchases
                 .Select(p => IsPending(p) && resultFor(p.Upc) is { } result ? p with { ProductName = result.Name, Lookup = result.Lookup } : p)
@@ -120,10 +121,10 @@ public sealed class ReceiptReader(IMperksAccount account, DataFiles files, SyncE
     private static List<PurchaseRecord> PurchasesOn(Receipt receipt)
     {
         var rows = receipt.Items
-            .DistinctBy(item => string.IsNullOrWhiteSpace(item.Upc) ? (Upc: "", item.Name) : (Upc: item.Upc, Name: ""))
             .Select(item => string.IsNullOrWhiteSpace(item.Upc)
                 ? new PurchaseRecord(receipt.Id, receipt.Date, "", item.Name, "", ProductLookup.Unknown)
                 : new PurchaseRecord(receipt.Id, receipt.Date, item.Upc, item.Name, "", ProductLookup.Pending))
+            .DistinctBy(p => (p.Upc, Name: p.Upc.Length > 0 ? "" : p.ReceiptName))
             .ToList();
         return rows.Count > 0 ? rows : [new PurchaseRecord(receipt.Id, receipt.Date, "", "", "", ProductLookup.Unknown)];
     }

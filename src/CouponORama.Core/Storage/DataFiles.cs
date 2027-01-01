@@ -8,5 +8,6 @@ public sealed record DataFiles(string Coupons)
     public string Settings => Path.Combine(Folder, "settings.json");
     public string Session => Path.Combine(Folder, "session.bin");
     public string Receipts => Path.Combine(Folder, "receipts.csv");
+    public string Purchases => Path.Combine(Folder, "purchases.csv");
     public string ClipLog => Path.Combine(Folder, "clip-log.csv");
 }

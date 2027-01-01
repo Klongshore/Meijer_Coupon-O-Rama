@@ -1,0 +1,66 @@
+using CouponORama.Core.Meijer;
+using CouponORama.Core.Rules;
+using CouponORama.Core.Savings;
+using CouponORama.Core.Services;
+using CouponORama.Core.Storage;
+
+namespace CouponORama.Core.Sync;
+
+/// <summary>Reads Receipts and records their mPerks savings.</summary>
+public sealed class ReceiptReader(IMperksAccount account, DataFiles files, SyncEnvironment env)
+{
+    private const int ReceiptWindowDays = 45;
+
+    /// <summary>Reads each new Receipt from the last 45 days once, recording its mPerks savings.</summary>
+    public async Task<ReceiptCheck> ReadReceiptsAsync(ClipSettings settings, List<string> warnings, CancellationToken ct)
+    {
+        var count = 0;
+        var total = 0m;
+        try
+        {
+            var existing = ReceiptLogStore.Load(files.Receipts);
+            var known = existing.Select(r => r.ReceiptId).ToHashSet(StringComparer.Ordinal);
+            var alreadyMatched = existing.SelectMany(r => r.ProbableCouponIds).ToHashSet(StringComparer.Ordinal);
+            var newIds = (await account.ListReceiptIdsAsync(env.Today.AddDays(-ReceiptWindowDays), ct))
+                .Where(id => !known.Contains(id))
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal)
+                .ToList();
+
+            var fetched = new List<Receipt>();
+            try
+            {
+                foreach (var id in newIds)
+                {
+                    if (fetched.Count > 0) await env.Delay(ClipPacing.From(settings).Pause(env.Random()), ct);
+                    fetched.Add(await account.GetReceiptAsync(id, ct));
+                }
+            }
+            finally
+            {
+                // Keep what was read even if a later Receipt fails, so each is read only once.
+                var clipLog = fetched.Count > 0 ? ClipLogStore.Load(files.ClipLog) : [];
+                foreach (var receipt in fetched.OrderBy(r => r.Date).ThenBy(r => r.Id, StringComparer.Ordinal))
+                {
+                    total += Save(receipt, clipLog, alreadyMatched);
+                    count++;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is MeijerApiException or HttpRequestException)
+        {
+            warnings.Add($"Couldn't read your receipts ({ex.Message}); savings may be incomplete.");
+        }
+        return new ReceiptCheck(count, total);
+    }
+
+    /// <summary>Records one Receipt and returns its total mPerks savings.</summary>
+    private decimal Save(Receipt receipt, IReadOnlyList<ClipLogEntry> clipLog, HashSet<string> alreadyMatched)
+    {
+        var sum = receipt.MperksSavings.Sum();
+        var probable = RedemptionMatcher.Match(receipt, clipLog, alreadyMatched).OfType<string>().ToList();
+        ReceiptLogStore.Append(files.Receipts,
+            new ReceiptRecord(receipt.Id, receipt.Date, receipt.StoreNumber, sum, receipt.MperksSavings, probable));
+        return sum;
+    }
+}

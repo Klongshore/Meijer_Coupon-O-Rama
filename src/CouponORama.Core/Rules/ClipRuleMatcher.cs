@@ -63,7 +63,7 @@ public sealed class ClipRuleMatcher(ClipRules rules, IReadOnlyList<PastPurchase>
     /// </summary>
     private static (string, Regex)[] BuildBoughtBrands(ClipRules rules, IReadOnlyList<PastPurchase>? purchases)
     {
-        var storeBrands = rules.StoreBrandsOrDefault.Select(b => (Regex?)StartsWithRegex(b)).OfType<Regex>().ToArray();
+        var storeBrands = rules.StoreBrandsOrDefault.Select(b => ProductBrand.StartsWithRegex(b)).OfType<Regex>().ToArray();
         var brands = new List<string>();
         foreach (var brand in rules.Brands)
         {
@@ -73,20 +73,10 @@ public sealed class ClipRuleMatcher(ClipRules rules, IReadOnlyList<PastPurchase>
         }
         foreach (var purchase in purchases ?? [])
         {
-            var name = purchase.Name.Trim();
-            if (name.Length == 0 || storeBrands.Any(r => r.IsMatch(name))) continue;
-            var first = name.Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries)[0].TrimEnd(',', '.', ':');
-            if (first.Length > 0 && !brands.Contains(first, StringComparer.OrdinalIgnoreCase)) brands.Add(first);
+            if (ProductBrand.Of(purchase.Name, rules.StoreBrandsOrDefault) is not { IsStoreBrand: false } product) continue;
+            if (!brands.Contains(product.Brand, StringComparer.OrdinalIgnoreCase)) brands.Add(product.Brand);
         }
         return brands.Select(b => (b, KeywordRegex(b))).ToArray();
-    }
-
-    private static Regex? StartsWithRegex(string phrase)
-    {
-        var words = phrase.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(Regex.Escape).ToArray();
-        if (words.Length == 0) return null;
-        return new Regex(@"^" + string.Join(@"\s+", words) + @"(?![\p{L}\p{N}])",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 
     private static (string, Regex)[] BuildPatterns(IEnumerable<string> keywords) => keywords
